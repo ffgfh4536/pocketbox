@@ -1,0 +1,18 @@
+{
+  "name": "pocketbox",
+  "version": "1.0.0",
+  "description": "掌盒：让任意 AI Agent 通过 MCP 把小应用发布到手机上运行",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node scripts/test-netguard.js && node scripts/test-multiuser.js && node scripts/test-agent.js && node scripts/test-pay.js && node scripts/test-pc.js && node scripts/test-share.js"
+  },
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "mysql2": "^3.24.6",
+    "undici": "^7.30.5",
+    "zod": "^4.6.7"
+  }
+}

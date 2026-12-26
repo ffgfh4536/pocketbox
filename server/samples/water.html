@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f3f8fb; --card:#fff; --ink:#14212b; --mute:#6a7a86; --line:#e2ebf0; --accent:#1e88e5; --soft:#d6ebfa; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0e1419; --card:#172028; --ink:#eef4f8; --mute:#8fa1ae; --line:#24313b; --accent:#5aaefc; --soft:#1d3447; } }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:20px 16px 32px; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+  .ring { position:relative; width:220px; height:220px; margin:8px auto 4px; }
+  .ring svg { transform:rotate(-90deg); }
+  .ring circle { fill:none; stroke-width:16; }
+  .ring .track { stroke:var(--soft); }
+  .ring .bar { stroke:var(--accent); stroke-linecap:round; transition:stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1); }
+  .ring .mid { position:absolute; inset:0; display:grid; place-content:center; text-align:center; }
+  .ml { font-size:40px; font-weight:700; letter-spacing:-1px; }
+  .goal { color:var(--mute); font-size:13px; }
+  .cups { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:18px 0; }
+  .cups button { border:0; border-radius:16px; background:var(--card); color:var(--ink); padding:14px 0; font:inherit; box-shadow:0 1px 0 var(--line); cursor:pointer; }
+  .cups button:active { transform:scale(.96); background:var(--soft); }
+  .cups b { display:block; font-size:22px; }
+  .cups span { font-size:13px; color:var(--mute); }
+  .card { background:var(--card); border-radius:16px; padding:14px 16px; margin-top:12px; }
+  .card h3 { margin:0 0 10px; font-size:13px; color:var(--mute); font-weight:600; }
+  .week { display:flex; align-items:flex-end; gap:8px; height:90px; }
+  .day { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; height:100%; justify-content:flex-end; }
+  .day i { width:100%; max-width:26px; border-radius:6px; background:var(--soft); }
+  .day.hit i { background:var(--accent); }
+  .day span { font-size:11px; color:var(--mute); }
+  .log { display:flex; justify-content:space-between; padding:8px 0; border-top:1px solid var(--line); font-size:14px; }
+  .log:first-of-type { border-top:0; }
+  .undo { border:0; background:none; color:var(--accent); font:inherit; font-size:13px; cursor:pointer; }
+  .muted { color:var(--mute); font-size:14px; }
+</style>
+</head>
+<body>
+  <div class="ring">
+    <svg width="220" height="220" viewBox="0 0 220 220"><circle class="track" cx="110" cy="110" r="96"/><circle id="bar" class="bar" cx="110" cy="110" r="96"/></svg>
+    <div class="mid"><div id="ml" class="ml">0</div><div id="goal" class="goal">目标 2000 ml</div></div>
+  </div>
+  <div class="cups">
+    <button data-ml="150"><b>🥛</b><span>150 ml</span></button>
+    <button data-ml="250"><b>🥤</b><span>250 ml</span></button>
+    <button data-ml="500"><b>🍶</b><span>500 ml</span></button>
+  </div>
+  <div class="card"><h3>最近 7 天</h3><div id="week" class="week"></div></div>
+  <div class="card"><h3>今天的记录</h3><div id="logs"></div></div>
+<script>
+  const C = 2 * Math.PI * 96;
+  const bar = document.getElementById('bar');
+  bar.style.strokeDasharray = C;
+  const key = (d) => d.toLocaleDateString('sv'); // 本地日期 YYYY-MM-DD
+  let days = {}, goal = 2000;
+
+  async function load() {
+    days = (await pb.storage.get('days')) || {};
+    goal = (await pb.storage.get('goal')) || 2000;
+    render();
+    updateWidget();
+  }
+  // 桌面卡片：今日喝水进度
+  function updateWidget() {
+    const s = total(key(new Date()));
+    pb.widget?.set({ type: 'progress', title: '今日喝水', value: s, max: goal, unit: 'ml', sub: s >= goal ? '今日目标已达成 🎉' : `还差 ${goal - s} ml` }).catch(() => {});
+  }
+  function total(k) { return (days[k] || []).reduce((s, x) => s + x.ml, 0); }
+  function render() {
+    const today = key(new Date());
+    const sum = total(today);
+    document.getElementById('ml').textContent = sum;
+    document.getElementById('goal').textContent = sum >= goal ? '🎉 今日目标达成' : `目标 ${goal} ml · 还差 ${goal - sum}`;
+    bar.style.strokeDashoffset = C * (1 - Math.min(sum / goal, 1));
+    const week = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const v = total(key(d));
+      week.push(`<div class="day${v >= goal ? ' hit' : ''}"><i style="height:${Math.max(4, Math.min(v / goal, 1) * 70)}px"></i><span>${i ? '日一二三四五六'[d.getDay()] : '今'}</span></div>`);
+    }
+    document.getElementById('week').innerHTML = week.join('');
+    const logs = (days[today] || []).slice().reverse();
+    document.getElementById('logs').innerHTML = logs.length
+      ? logs.map((x, i) => `<div class="log"><span>${new Date(x.t).toTimeString().slice(0, 5)} · ${x.ml} ml</span>${i === 0 ? '<button class="undo" id="undo">撤销</button>' : ''}</div>`).join('')
+      : '<div class="muted">还没喝水，先来一杯吧 💧</div>';
+    document.getElementById('undo')?.addEventListener('click', undo);
+  }
+  async function add(ml) {
+    const today = key(new Date());
+    const before = total(today);
+    (days[today] = days[today] || []).push({ t: Date.now(), ml });
+    // 只保留最近 30 天
+    for (const k of Object.keys(days).sort().slice(0, -30)) delete days[k];
+    render();
+    pb.vibrate(30);
+    await pb.storage.set('days', days);
+    updateWidget();
+    if (before < goal && total(today) >= goal) pb.notify('今日喝水目标达成 🎉', `已经喝了 ${total(today)} ml，继续保持！`);
+  }
+  async function undo() {
+    const today = key(new Date());
+    days[today]?.pop();
+    render();
+    await pb.storage.set('days', days);
+    updateWidget();
+    pb.toast('已撤销');
+  }
+  document.querySelectorAll('.cups button').forEach((b) => b.addEventListener('click', () => add(Number(b.dataset.ml))));
+  pb.on('data', load);
+  load();
+</script>
+</body>
+</html>

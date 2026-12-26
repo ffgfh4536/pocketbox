@@ -1,0 +1,9 @@
+{
+  "name": "掌盒 PocketBox",
+  "short_name": "掌盒",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f5f2",
+  "theme_color": "#3d5afe",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>下载掌盒</title>
+<meta name="description" content="掌盒安卓版下载。你的 AI Agent 做的小应用，都装在这里。">
+<link rel="icon" href="/icon.svg">
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --mute:#6e6e74; --line:#e7e5e0; --accent:#3d5afe; --warn:#b4530a; --warnbg:#fff4e5; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111113; --card:#1c1c1f; --ink:#f2f2f3; --mute:#9a9aa2; --line:#2b2b30; --accent:#8c9eff; --warn:#ffb86b; --warnbg:#2a2117; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; -webkit-text-size-adjust:100%; }
+  main { max-width:560px; margin:0 auto; padding:28px 18px calc(40px + env(safe-area-inset-bottom)); }
+  .hero { text-align:center; padding:12px 0 6px; }
+  .hero img { width:84px; height:84px; border-radius:22px; display:block; margin:0 auto 14px; }
+  h1 { font-size:26px; line-height:1.3; margin:0 0 6px; }
+  .sub { color:var(--mute); margin:0 0 20px; }
+  .btn { display:block; width:100%; padding:16px; border:0; border-radius:16px; background:var(--accent); color:#fff; font-size:18px; font-weight:700; text-align:center; text-decoration:none; }
+  .btn[aria-disabled="true"] { opacity:.5; pointer-events:none; }
+  .meta { text-align:center; color:var(--mute); font-size:13px; margin:10px 0 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin-top:18px; }
+  .card h2 { font-size:17px; margin:0 0 8px; }
+  ul, ol { margin:0; padding-left:1.3em; } li { margin:6px 0; }
+  .note { background:var(--warnbg); color:var(--warn); border-radius:14px; padding:12px 14px; margin-top:16px; font-size:15px; display:none; }
+  .note b { display:block; margin-bottom:2px; }
+  details { border-top:1px solid var(--line); padding:10px 0; } details:first-of-type { border-top:0; }
+  summary { font-weight:600; cursor:pointer; } details p { margin:6px 0 0; color:var(--mute); font-size:15px; }
+  .small { color:var(--mute); font-size:13px; } .small a { color:inherit; }
+  code { font:12px/1.5 ui-monospace,Consolas,monospace; word-break:break-all; color:var(--mute); }
+  footer { text-align:center; margin-top:26px; }
+  /* 微信里打不开安装包：盖一层提示 */
+  #wx { position:fixed; inset:0; background:rgba(0,0,0,.82); color:#fff; display:none; padding:24px 22px; z-index:9; }
+  #wx .arrow { text-align:right; font-size:44px; line-height:1; margin-right:6px; }
+  #wx h2 { font-size:22px; margin:18px 0 10px; } #wx p { margin:6px 0; font-size:17px; }
+</style>
+</head>
+<body>
+<div id="wx" role="dialog" aria-label="请在浏览器中打开">
+  <div class="arrow">↗</div>
+  <h2>微信里下载不了</h2>
+  <p>1. 点右上角的 <b>···</b></p>
+  <p>2. 选 <b>在浏览器打开</b></p>
+  <p>3. 再点“下载安卓版”</p>
+</div>
+<main>
+  <section class="hero">
+    <img src="/icon.svg" alt="掌盒图标">
+    <h1>掌盒</h1>
+    <p class="sub">你的 Agent 做的东西，都装在这里。</p>
+    <a id="dl" class="btn" href="#" aria-disabled="true">下载安卓版</a>
+    <p class="meta" id="meta">正在读取最新版本…</p>
+    <div class="note" id="ios"><b>苹果手机暂时装不了</b>目前只有安卓版。请换一台安卓手机打开本页。</div>
+    <div class="note" id="pc"><b>你在用电脑</b>请用安卓手机的浏览器打开本页下载。</div>
+  </section>
+
+  <section class="card">
+    <h2>怎么装</h2>
+    <ol>
+      <li>点上面的“下载安卓版”，等文件下完。</li>
+      <li>点开下载好的文件。手机问“是否允许安装”，选<b>允许</b>。</li>
+      <li>装好后打开“掌盒”，用手机号登录。</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>装的时候手机拦了？</h2>
+    <details><summary>提示“未知来源”或“有风险”</summary><p>因为还没上应用商店，手机会照例提醒一下。选“继续安装”或“允许本次安装”就行。安装包只从本页下载，没有经过别人的手。</p></details>
+    <details><summary>华为、荣耀提示“纯净模式”</summary><p>按提示点“仍要安装”。如果没有这个选项，到手机“设置”里搜“纯净模式”，先关掉，装完可以再打开。</p></details>
+    <details><summary>下载完找不到文件</summary><p>打开浏览器的“下载”列表，或者到“文件管理”的“下载”文件夹里找“掌盒”或“zhanghe”开头的文件。</p></details>
+    <details><summary>已经装过旧版</summary><p>直接装新版就行，会自动覆盖，原来的内容都在。App 里有新版本时也会提示你。</p></details>
+  </section>
+
+  <section class="card small">
+    <div id="notes"></div>
+    <p style="margin:8px 0 0">核对安装包（可不看）：<br><code id="sha"></code></p>
+  </section>
+
+  <footer class="small"><a href="/privacy.html">隐私政策</a> · <a href="/terms.html">用户协议</a></footer>
+</main>
+<script>
+(async function () {
+  var ua = navigator.userAgent, $ = function (id) { return document.getElementById(id); };
+  var inWx = /MicroMessenger|QQ\//i.test(ua), isIos = /iPhone|iPad|iPod/i.test(ua), isAndroid = /Android/i.test(ua);
+  if (isIos) $('ios').style.display = 'block';
+  else if (!isAndroid) $('pc').style.display = 'block';
+  try {
+    var v = await (await fetch('/api/app/latest', { cache: 'no-store' })).json();
+    var href = new URL(v.url, location.href).pathname, mb = (v.size / 1048576).toFixed(0), d = new Date(v.publishedAt);
+    $('dl').href = href; $('dl').setAttribute('download', '掌盒-' + v.versionName + '.apk'); $('dl').removeAttribute('aria-disabled');
+    $('meta').textContent = '版本 ' + v.versionName + ' · ' + mb + ' MB · ' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + ' 更新 · 安卓 7 及以上';
+    $('notes').textContent = '这一版更新了：' + v.notes;
+    $('sha').textContent = 'SHA-256 ' + v.sha256;
+  } catch (e) { $('meta').textContent = '暂时读不到版本信息，请稍后刷新再试。'; }
+  $('dl').addEventListener('click', function (ev) { if (inWx && !isIos) { ev.preventDefault(); $('wx').style.display = 'block'; } });
+  $('wx').addEventListener('click', function () { $('wx').style.display = 'none'; });
+})();
+</script>
+</body>
+</html>

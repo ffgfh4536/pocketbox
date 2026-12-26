@@ -1,0 +1,6 @@
+{
+  "url": "http://localhost:3700",
+  "key": "<「我的」页面里的 MCP 密钥>",
+  "agent": "workbuddy",
+  "claude": { "enabled": false, "cwd": "", "model": "" }
+}

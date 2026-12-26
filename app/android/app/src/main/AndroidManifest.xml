@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:name=".MainActivity"
+            android:label="@string/title_activity_main"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="singleTask"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- 桌面快捷图标、桌面卡片点进来：zhanghe://app/<小应用 id> -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <!-- 浏览器里的分享页「收藏到我的掌盒」用 zhanghe://share/<id> 唤起 App -->
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="zhanghe" />
+            </intent-filter>
+        </activity>
+
+        <!-- 桌面卡片 -->
+        <receiver android:name=".PocketWidgetProvider" android:exported="false" android:label="掌盒小应用">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pocket_widget_info" />
+        </receiver>
+        <receiver android:name=".PocketWidgetLargeProvider" android:exported="false" android:label="掌盒小应用（大）">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pocket_widget_large_info" />
+        </receiver>
+        <receiver android:name=".HomeScreenPlugin$PinWidgetReceiver" android:exported="false" />
+        <receiver android:name=".HomeScreenPlugin$PinResultReceiver" android:exported="false" />
+        <activity android:name=".WidgetConfigActivity" android:exported="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+
+    <!-- Permissions -->
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 以下权限都是小应用用到时才向用户申请（权限最小化：只要大致位置，不要精确定位） -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- 选图片：安卓 13 起用系统照片选择器，不需要存储权限；只有老系统才需要 -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- App 内更新：下载新版后拉起系统安装（仅自行分发的版本使用；上架商店的版本去掉这一项，改为跳转商店） -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 通知、开机后恢复定时提醒的权限由本地通知插件自带；下面这项让倒计时在安卓 16 上显示成状态栏胶囊 -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+</manifest>

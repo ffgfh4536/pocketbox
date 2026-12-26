@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#FFFFFFFF</color>
+    <color name="widget_ink">#FF1D1D1F</color>
+    <color name="widget_mute">#FF6E6E74</color>
+    <color name="widget_accent">#FF3D5AFE</color>
+    <color name="widget_track">#FFE7E5E0</color>
+    <string name="widget_description">显示一个小应用的数字、进度或待办</string>
+    <string name="widget_large_description">大卡片：显示更多内容，可拉伸到 5×5</string>
+    <color name="widget_on">#FF1A8F4C</color>
+</resources>

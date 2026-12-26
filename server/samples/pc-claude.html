@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --mute:#6e6e74; --line:#e7e5e0; --accent:#c96442; --me:#1d1d1f; --meink:#fff; --ok:#2b8a3e; --bad:#e03131; --code:#f1efe9; --warn:#fff4e5; --warnline:#f0c48a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111113; --card:#1c1c1f; --ink:#f2f2f3; --mute:#9a9aa2; --line:#2b2b30; --accent:#e08a6a; --me:#f2f2f3; --meink:#111113; --ok:#69db7c; --bad:#ff8787; --code:#26262b; --warn:#2b2216; --warnline:#7a5a2e; } }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html, body { height:100%; }
+  body { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; display:flex; flex-direction:column; }
+  button, select { font:inherit; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:10px; padding:5px 10px; font-size:13px; white-space:nowrap; }
+  button:active { transform:scale(.97); }
+  header { padding:10px 14px 8px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:6px; }
+  .row { display:flex; align-items:center; gap:8px; min-width:0; }
+  #conv { flex:1; min-width:0; text-align:left; border:none; background:none; padding:2px 0; font-size:15px; font-weight:600; display:flex; align-items:center; gap:4px; }
+  #conv span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .st { font-size:12px; color:var(--mute); display:flex; align-items:center; gap:5px; flex-shrink:0; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--mute); }
+  .dot.on { background:var(--ok); }
+  #cwd { font-size:12px; color:var(--mute); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0; }
+  #mode { padding:3px 6px; font-size:12px; }
+  #list { flex:1; overflow-y:auto; padding:14px 14px 6px; -webkit-overflow-scrolling:touch; }
+  .empty { color:var(--mute); font-size:14px; padding:20px 4px; }
+  .empty b { color:var(--ink); }
+  .me { display:flex; justify-content:flex-end; margin:10px 0 6px; }
+  .me div { background:var(--me); color:var(--meink); border-radius:16px 16px 4px 16px; padding:8px 12px; max-width:85%; white-space:pre-wrap; word-break:break-word; }
+  .ai { background:var(--card); border:1px solid var(--line); border-radius:4px 16px 16px 16px; padding:10px 12px; margin:0 0 12px; max-width:96%; word-break:break-word; }
+  .ai p { margin:0 0 8px; } .ai p:last-child { margin-bottom:0; }
+  .ai pre, .perm pre { background:var(--code); border-radius:8px; padding:8px 10px; overflow-x:auto; font-size:12.5px; line-height:1.5; margin:6px 0; white-space:pre-wrap; word-break:break-all; }
+  .ai code { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.92em; }
+  .ai :not(pre) > code { background:var(--code); border-radius:4px; padding:1px 4px; }
+  .steps { font-size:12px; color:var(--mute); margin:0 0 6px; }
+  .steps ol { margin:4px 0 0; padding-left:18px; }
+  .meta { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--mute); margin-top:6px; }
+  .err { color:var(--bad); font-size:13px; margin-top:6px; }
+  [data-c].pressing { opacity:.6; }
+  .notice { background:var(--warn); border:1px solid var(--warnline); border-radius:10px; padding:8px 10px; font-size:13px; margin:0 0 10px; }
+  .divider { text-align:center; color:var(--mute); font-size:12px; margin:14px 0; }
+  .perm { background:var(--warn); border:1px solid var(--warnline); border-radius:12px; padding:10px 12px; margin-top:8px; }
+  .perm b { display:block; margin-bottom:2px; }
+  .perm .btns { display:flex; gap:8px; margin-top:8px; }
+  .perm .btns button { flex:1; padding:8px; font-size:14px; }
+  .perm .allow { background:var(--accent); color:#fff; border:none; }
+  .typing::after { content:'▍'; animation:blink 1s steps(1) infinite; color:var(--accent); }
+  @keyframes blink { 50% { opacity:0; } }
+  .thumbs { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; margin-bottom:4px; }
+  .thumbs img { width:84px; height:84px; object-fit:cover; border-radius:10px; }
+  .imgnote { font-size:12px; opacity:.75; }
+  #pics { display:flex; gap:8px; padding:8px 12px 0; overflow-x:auto; }
+  #pics div { position:relative; flex-shrink:0; }
+  #pics img { width:60px; height:60px; object-fit:cover; border-radius:10px; display:block; }
+  #pics button { position:absolute; top:-6px; right:-6px; width:22px; height:22px; padding:0; border-radius:50%; font-size:12px; line-height:20px; }
+  #pick { border-radius:14px; padding:9px 10px; font-size:14px; flex-shrink:0; }
+  footer { display:flex; gap:8px; align-items:flex-end; padding:8px 12px calc(10px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--bg); }
+  textarea, input { -webkit-user-select:text; user-select:text; flex:1; resize:none; font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:14px; padding:8px 12px; max-height:140px; min-height:40px; outline:none; }
+  .primary { background:var(--accent); color:#fff; border:none; border-radius:14px; padding:9px 16px; font-size:15px; }
+  .primary:disabled { opacity:.5; }
+  #sheet { position:fixed; inset:0; background:rgba(0,0,0,.4); display:flex; align-items:flex-end; z-index:10; }
+  #sheet[hidden] { display:none; }
+  .sheet { background:var(--bg); width:100%; max-height:80%; border-radius:18px 18px 0 0; display:flex; flex-direction:column; padding-bottom:env(safe-area-inset-bottom); }
+  .sheet h3 { margin:0; padding:14px 16px 8px; font-size:15px; display:flex; justify-content:space-between; align-items:center; }
+  .sessions { overflow-y:auto; padding:0 10px 12px; }
+  .sess { width:100%; text-align:left; display:block; border:1px solid var(--line); background:var(--card); border-radius:12px; padding:9px 12px; margin:6px 0; white-space:normal; font-size:14px; }
+  .sess.cur { border-color:var(--accent); }
+  .sess small { display:block; color:var(--mute); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ask { padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .ask p { margin:0; font-size:14px; }
+  .ask .btns { display:flex; gap:8px; }
+  .ask .btns button { flex:1; padding:10px; font-size:14px; }
+  .pair { padding:24px 18px; display:flex; flex-direction:column; gap:12px; }
+  .pair p { margin:0; color:var(--mute); font-size:14px; }
+  .pair code { background:var(--code); border-radius:4px; padding:1px 5px; color:var(--ink); }
+  .pair input { flex:none; text-transform:uppercase; letter-spacing:1px; font-family:ui-monospace,Menlo,Consolas,monospace; }
+</style>
+</head>
+<body>
+<div id="pairing" class="pair" hidden>
+  <b style="font-size:17px">和电脑配对</b>
+  <p>配对后，手机和电脑之间的内容端到端加密，掌盒服务器也看不到、改不了。每台手机只需配对一次。</p>
+  <p>在电脑上双击 <code>pocketbox\helper\pair.cmd</code>（或运行 <code>node helper/helper.js --pair</code>），把显示的 26 位配对码输进来：</p>
+  <input id="code" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XX" autocomplete="off" autocapitalize="characters" spellcheck="false">
+  <button class="primary" id="pairBtn">配对</button>
+  <p style="font-size:12px">配对码相当于这台电脑的遥控钥匙，不要发给别人。</p>
+</div>
+
+<header id="head" hidden>
+  <div class="row">
+    <button id="conv" title="切换对话"><span id="convTitle">新对话</span> ▾</button>
+    <span class="st"><span class="dot" id="dot"></span><span id="st">连接中</span></span>
+  </div>
+  <div class="row">
+    <span id="cwd"></span>
+    <select id="mode" title="权限模式">
+      <option value="default">需要时问我</option>
+      <option value="acceptEdits">自动允许改文件</option>
+      <option value="plan">只规划不动手</option>
+      <option value="auto">自动判断</option>
+      <option value="bypassPermissions">全部自动允许</option>
+    </select>
+  </div>
+</header>
+<div id="list" hidden></div>
+<div id="pics" hidden></div>
+<footer id="foot" hidden>
+  <button id="pick" aria-label="添加图片">图片</button>
+  <textarea id="text" rows="1" placeholder="对电脑上的 Claude 说…" maxlength="8000"></textarea>
+  <button class="primary" id="send">发送</button>
+</footer>
+
+<div id="askSheet" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;z-index:11">
+  <div class="sheet ask">
+    <b>电脑上可能正在用这个对话</b>
+    <p id="askText"></p>
+    <div class="btns"><button id="askNo">先不发</button><button class="primary" id="askYes">仍然发送</button></div>
+  </div>
+</div>
+<div id="copySheet" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;z-index:11">
+  <div class="sheet ask">
+    <p id="copyPreview" style="color:var(--mute);font-size:13px;max-height:4.8em;overflow:hidden"></p>
+    <div class="btns"><button id="copyNo">取消</button><button class="primary" id="copyYes">复制这条</button></div>
+  </div>
+</div>
+<div id="sheet" hidden>
+  <div class="sheet">
+    <h3>电脑上的对话 <button id="closeSheet">关闭</button></h3>
+    <div class="sessions" id="sessions"></div>
+  </div>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+let turns = [];
+let online = false;
+let current = null; // { id, title, cwd, mode }
+let modeTouched = false;
+let history = [];   // 当前对话在电脑上的完整记录（电脑和手机说的都在里面）
+let historyOf = null;
+let historyError = '';
+// 掌盒 App 的版本太旧时，桥接里没有这些能力：看对话记录（history）、发图片（images）
+const caps = () => (window.pb?.pc?.caps || []);
+const OUTDATED = '掌盒需要更新才能看电脑上的对话记录和发图片：把掌盒完全关闭再打开（有时要两次）。';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function md(src) {
+  return String(src).split(/```[^\n]*\n?/).map((part, i) => {
+    if (i % 2) return `<pre><code>${esc(part.replace(/\n$/, ''))}</code></pre>`;
+    return part.split(/\n{2,}/).map((block) => {
+      if (!block.trim()) return '';
+      return `<p>${esc(block).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+        .replace(/^#{1,6}\s+(.+)$/gm, '<b>$1</b>').replace(/^\s*[-*]\s+/gm, '• ').replace(/\n/g, '<br>')}</p>`;
+    }).join('');
+  }).join('');
+}
+const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? '刚刚' : m < 60 ? `${m} 分钟前` : m < 1440 ? `${Math.round(m / 60)} 小时前` : `${Math.round(m / 1440)} 天前`; };
+
+// 每条消息的原文（长按复制用），render 时重建
+let copyTexts = [];
+const cp = (text) => (text ? ` data-c="${copyTexts.push(String(text)) - 1}"` : '');
+
+const STATUS = { queued: '排队中，等电脑处理', working: '电脑上的 Claude 正在做', done: '', failed: '没做完', cancelled: '已停止' };
+function turnHtml(t) {
+  if (t.locked) return `<div class="divider">（这条用别的配对码加密，这台手机看不了）</div>`;
+  const m = t.msg || {};
+  const r = t.result || {};
+  const err = r.error || t.error;
+  if (m.type === 'reset') return `<div class="divider">—— 新对话 ——</div>`;
+  if (m.type === 'switch') return `<div class="divider">${t.status === 'done' ? `—— 切换到「${esc(r.session?.title || '')}」——` : err ? `切换失败：${esc(err)}` : '切换中…'}</div>`;
+  const active = t.status === 'queued' || t.status === 'working';
+  const steps = r.steps?.length ? `<details class="steps"${active ? ' open' : ''}><summary>做了 ${r.steps.length} 步</summary><ol>${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></details>` : '';
+  const body = r.reply ? `<div class="${active && !r.perm ? 'typing' : ''}"${cp(r.reply)}>${md(r.reply)}</div>` : '';
+  const perm = active && r.perm ? `<div class="perm"><b>Claude 想要：${esc(r.perm.title)}</b><pre>${esc(r.perm.detail)}</pre>
+    <div class="btns"><button data-deny="${t.id}" data-perm="${esc(r.perm.id)}">拒绝</button><button class="allow" data-allow="${t.id}" data-perm="${esc(r.perm.id)}">允许</button></div></div>` : '';
+  const meta = STATUS[t.status] && !(active && r.perm) ? `<div class="meta"><span class="${t.status === 'working' && !r.reply ? 'typing' : ''}">${STATUS[t.status]}</span>${active ? `<button data-stop="${t.id}">停止</button>` : ''}</div>` : '';
+  const thumbs = m.thumbs?.length ? `<div class="thumbs">${m.thumbs.map((u) => `<img src="${esc(u)}" alt="">`).join('')}</div>` : '';
+  return `${thumbs}${m.text ? `<div class="me"><div${cp(m.text)}>${esc(m.text)}</div></div>` : ''}<div class="ai">${steps}${body}${perm}${meta}${err ? `<div class="err">${esc(err)}</div>` : ''}</div>`;
+}
+const historyHtml = (h) => (h.role === 'user'
+  ? `<div class="me"><div${cp(h.text)}>${h.images ? `<div class="imgnote">🖼 ${h.images} 张图片</div>` : ''}${esc(h.text)}</div></div>`
+  : `<div class="ai"${cp(h.text)}>${h.steps ? `<div class="steps">做了 ${h.steps} 步</div>` : ''}${h.text ? md(h.text) : ''}</div>`);
+
+function render() {
+  // 当前对话：以电脑回来的为准；还没拿到时用最后一轮回传的 session（开新对话后为空）
+  if (!historyOf) for (const t of turns) if (t.result && 'session' in t.result) current = t.result.session;
+  $('#convTitle').textContent = current?.title || '新对话';
+  $('#cwd').textContent = current?.cwd || '新对话在电脑助手设置的目录里';
+  if (!modeTouched && current?.mode) $('#mode').value = current.mode;
+
+  copyTexts = [];
+  const list = $('#list');
+  const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  const notice = !caps().includes('history') ? OUTDATED : historyError;
+  const top = notice ? `<div class="notice">${esc(notice)}</div>` : '';
+  if (!turns.length && !history.length) {
+    list.innerHTML = top + `<div class="empty"><p>在这里使用<b>你电脑上的 Claude Code</b>，和在电脑上一样：能读写文件、运行命令、联网。</p>
+      <p>点上面的标题可以切换到电脑上已有的对话接着聊。需要确认的操作会在这里弹出「允许 / 拒绝」，权限模式可以在右上角切换。</p></div>`;
+    return;
+  }
+  // 只看最近一次切换 / 新对话之后在手机上发的
+  let from = 0;
+  turns.forEach((t, i) => { if (t.msg?.type === 'switch' || t.msg?.type === 'reset') from = i + 1; });
+  const segment = turns.slice(from);
+  if (current && historyOf === current.id && history.length) {
+    // 有电脑上的记录：显示完整记录，再接上还没写进记录的（正在做的、失败的、刚做完还没刷新到的）
+    const said = new Set(history.filter((h) => h.role === 'user').map((h) => h.text.trim()));
+    const extra = segment.filter((t) => t.msg?.type === 'chat' && !(t.status === 'done' && said.has(String(t.msg.text).trim())));
+    list.innerHTML = top + history.map(historyHtml).join('') + extra.map(turnHtml).join('');
+  } else {
+    list.innerHTML = top + turns.slice(Math.max(0, from - 1)).map(turnHtml).join('');
+  }
+  if (nearBottom) list.scrollTop = list.scrollHeight;
+}
+function setOnline(v) {
+  online = !!v;
+  $('#dot').classList.toggle('on', online);
+  $('#st').textContent = online ? '电脑在线' : '电脑离线';
+}
+function upsert(t) {
+  const i = turns.findIndex((x) => x.id === t.id);
+  if (i >= 0) turns[i] = t; else turns.push(t);
+  // 切换 / 新对话做完：标题马上换过来，旧对话的记录先清掉，再去电脑拉新的
+  if (t.status === 'done' && (t.msg?.type === 'switch' || t.msg?.type === 'reset')) {
+    current = t.msg.type === 'switch' ? t.result?.session || null : null;
+    history = [];
+    historyOf = null;
+    modeTouched = false;
+  }
+  render();
+  // 一轮做完（或切换了对话），从电脑拉最新记录
+  if (['done', 'failed'].includes(t.status)) refreshHistory();
+}
+let refreshing = false;
+let again = false;
+async function refreshHistory() {
+  if (!online || !caps().includes('history')) return;
+  if (refreshing) { again = true; return; } // 正在刷的那次可能是旧的，刷完再来一次
+  refreshing = true;
+  try {
+    const r = await pb.pc.history();
+    current = r.current;
+    history = r.history || [];
+    historyOf = current?.id || null;
+    historyError = '';
+  } catch (e) {
+    historyError = `读取电脑上的对话记录失败：${e.message}`;
+  } finally {
+    refreshing = false;
+    render();
+    if (again) { again = false; refreshHistory(); }
+  }
+}
+// 页面开着时每 15 秒同步一次：你在电脑上接着聊的内容也会出现在这里
+setInterval(() => { if (document.visibilityState === 'visible' && !turns.some((t) => t.status === 'working')) refreshHistory(); }, 15000);
+function showChat(on) {
+  $('#pairing').hidden = on;
+  for (const s of ['#head', '#list', '#foot']) $(s).hidden = !on;
+  if (on) renderPics();
+}
+
+async function load() {
+  if (!pb.pc) { document.body.innerHTML = '<div class="pair"><p>请完全关闭掌盒 App 再重新打开，完成更新后即可使用。</p></div>'; return; }
+  try {
+    const p = await pb.pc.paired();
+    if (!p.paired) { showChat(false); return; }
+    showChat(true);
+    const r = await pb.pc.list();
+    turns = r.turns;
+    setOnline(r.online);
+    render();
+    $('#list').scrollTop = $('#list').scrollHeight;
+    await refreshHistory();
+    $('#list').scrollTop = $('#list').scrollHeight;
+  } catch (e) { showChat(true); $('#st').textContent = e.message; }
+}
+async function run(fn) {
+  try {
+    const r = await fn();
+    if (r?.turn) { upsert(r.turn); setOnline(r.online); $('#list').scrollTop = $('#list').scrollHeight; if (!r.online) pb.toast('电脑离线，开机后电脑助手会自动处理'); }
+    return r;
+  } catch (e) { pb.toast(e.message); }
+}
+
+$('#pairBtn').onclick = async () => {
+  try {
+    const r = await pb.pc.pair($('#code').value);
+    pb.toast(`已配对，指纹 ${r.fingerprint}`);
+    load();
+  } catch (e) { pb.toast(e.message); }
+};
+// 待发的图片（data URL）
+let pics = [];
+function renderPics() {
+  $('#pics').hidden = !pics.length;
+  $('#pics').innerHTML = pics.map((u, i) => `<div><img src="${u}" alt=""><button data-rm="${i}" aria-label="移除">✕</button></div>`).join('')
+    + (pics.length ? `<span style="align-self:center;font-size:12px;color:var(--mute);flex-shrink:0">${pics.length}/${MAX_PICS}</span>` : '');
+}
+const MAX_PICS = 20;
+$('#pick').onclick = async () => {
+  if (!caps().includes('images')) return pb.toast(OUTDATED);
+  const left = MAX_PICS - pics.length;
+  if (left <= 0) return pb.toast(`一次最多 ${MAX_PICS} 张`);
+  try {
+    // 新版掌盒能从相册一次多选；旧版一次选一张
+    const got = caps().includes('multipick') && pb.pickImages
+      ? await pb.pickImages({ maxSize: 1568, quality: 0.8, limit: left })
+      : [await pb.pickImage({ maxSize: 1568, quality: 0.8 })].filter(Boolean);
+    pics.push(...got.slice(0, left));
+    if (got.length > left) pb.toast(`一次最多 ${MAX_PICS} 张，多出的没有加上`);
+    renderPics();
+  } catch (e) { pb.toast(e.message); }
+};
+$('#pics').addEventListener('click', (e) => {
+  if (e.target.dataset.rm == null) return;
+  pics.splice(Number(e.target.dataset.rm), 1);
+  renderPics();
+});
+// 页面内的确认框（小应用里不能用系统 confirm）
+function ask(text) {
+  return new Promise((resolve) => {
+    $('#askText').textContent = text;
+    $('#askSheet').hidden = false;
+    const done = (v) => { $('#askSheet').hidden = true; resolve(v); };
+    $('#askYes').onclick = () => done(true);
+    $('#askNo').onclick = () => done(false);
+  });
+}
+// 发之前问一下电脑：这个对话最近 5 分钟在电脑上有没有动静，有就先提醒（两边同时改会冲突）
+async function okToSend() {
+  if (!current || !caps().includes('activity') || !online) return true;
+  let a;
+  try { a = (await pb.pc.activity()).activity; } catch { return true; } // 问不到就照常发，消息会排队
+  if (a?.externalAgoMs == null || a.externalAgoMs > 5 * 60000) return true;
+  const ago = a.externalAgoMs < 60000 ? '刚刚' : `${Math.round(a.externalAgoMs / 60000)} 分钟前`;
+  return ask(`「${current.title}」${ago}在电脑上还有改动，可能正在电脑上进行。两边同时发要求，Claude 互相看不到对方的内容，还可能同时改同一批文件。确认电脑那边已经做完了再发。`);
+}
+$('#send').onclick = async () => {
+  const text = $('#text').value.trim();
+  if (!text && !pics.length) return;
+  $('#send').disabled = true;
+  if (!(await okToSend())) { $('#send').disabled = false; return; }
+  const r = await run(() => pb.pc.send(text, $('#mode').value, pics));
+  if (r) { $('#text').value = ''; $('#text').style.height = ''; pics = []; renderPics(); }
+  $('#send').disabled = false;
+};
+$('#text').addEventListener('input', (e) => { e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`; });
+$('#mode').onchange = () => { modeTouched = true; if ($('#mode').value === 'bypassPermissions') pb.toast('全部自动允许：Claude 执行命令、改文件都不再问你'); };
+
+$('#conv').onclick = async () => {
+  $('#sheet').hidden = false;
+  $('#sessions').innerHTML = '<p class="empty">正在读取电脑上的对话…</p>';
+  try {
+    const { sessions } = await pb.pc.sessions();
+    $('#sessions').innerHTML = `<button class="sess" data-new="1"><b>＋ 新对话</b><small>在电脑助手设置的目录里开始</small></button>`
+      + sessions.map((s) => `<button class="sess${s.id === current?.id ? ' cur' : ''}" data-sid="${esc(s.id)}"><b>${esc(s.title)}</b><small>${esc(ago(s.updatedAt))} · ${esc(s.cwd)}</small>${s.preview && s.preview !== s.title ? `<small>${esc(s.preview)}</small>` : ''}</button>`).join('');
+  } catch (e) { $('#sessions').innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+};
+$('#closeSheet').onclick = () => { $('#sheet').hidden = true; };
+$('#sheet').addEventListener('click', async (e) => {
+  if (e.target === $('#sheet')) { $('#sheet').hidden = true; return; }
+  const b = e.target.closest('.sess');
+  if (!b) return;
+  $('#sheet').hidden = true;
+  modeTouched = false;
+  await run(() => (b.dataset.new ? pb.pc.reset() : pb.pc.switchTo(b.dataset.sid)));
+});
+$('#list').addEventListener('click', async (e) => {
+  const d = e.target.dataset || {};
+  if (d.stop) await run(async () => { upsert(await pb.pc.cancel(d.stop)); });
+  if (d.allow || d.deny) {
+    e.target.closest('.perm').querySelectorAll('button').forEach((x) => { x.disabled = true; });
+    await run(() => pb.pc.answer(d.allow || d.deny, d.perm, !!d.allow));
+  }
+});
+// 长按一条消息（或在电脑上右键）→ 复制这一条
+let pressTimer = null;
+let pressed = null;
+function openCopy(el) {
+  const text = copyTexts[Number(el.dataset.c)];
+  if (text == null) return;
+  $('#copyPreview').textContent = text.length > 120 ? `${text.slice(0, 120)}…` : text;
+  $('#copySheet').hidden = false;
+  $('#copyYes').onclick = async () => {
+    $('#copySheet').hidden = true;
+    if (!caps().includes('copy')) return pb.toast(OUTDATED);
+    try { await pb.pc.copy(text); pb.toast('已复制'); } catch (e) { pb.toast(e.message); }
+  };
+}
+$('#copyNo').onclick = () => { $('#copySheet').hidden = true; };
+$('#copySheet').addEventListener('click', (e) => { if (e.target === $('#copySheet')) $('#copySheet').hidden = true; });
+const endPress = () => { clearTimeout(pressTimer); pressTimer = null; pressed?.classList.remove('pressing'); pressed = null; };
+$('#list').addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('[data-c]');
+  if (!el || e.target.closest('button, a, summary')) return;
+  pressed = el;
+  pressTimer = setTimeout(() => { el.classList.remove('pressing'); pressTimer = null; openCopy(el); }, 500);
+  el.classList.add('pressing');
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('#list').addEventListener(ev, endPress);
+$('#list').addEventListener('pointermove', (e) => { if (pressTimer && (Math.abs(e.movementX) > 4 || Math.abs(e.movementY) > 4)) endPress(); });
+$('#list').addEventListener('contextmenu', (e) => {
+  const el = e.target.closest('[data-c]');
+  if (!el) return;
+  e.preventDefault();
+  endPress();
+  openCopy(el);
+});
+
+pb.on('pc', upsert);
+pb.on('pc-status', (s) => { const was = online; setOnline(s.online); if (s.online && !was) refreshHistory(); });
+load();
+</script>
+</body>
+</html>

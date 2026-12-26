@@ -1,0 +1,17 @@
+node_modules/
+*.log
+*.env
+.env*
+*.apk
+*.aab
+*.jks
+*.keystore
+*.pem
+*.p12
+release-signing/
+# 服务端运行时产生的数据
+server/data/
+# 电脑助手的配置、密钥、会话记录
+server/helper/*.json
+server/helper/helper.log*
+!server/helper/config.example.json

@@ -1,0 +1,21 @@
+[
+  { "id": "today-board", "name": "今日看板", "icon": "📋", "description": "Agent 每天推送的数据看板", "file": "board.html",
+    "data": { "report": {
+      "title": "今日看板", "updatedAt": 0,
+      "kpis": [
+        { "label": "本周营收", "value": "¥12,480", "trend": "+8.2%" },
+        { "label": "新增客户", "value": "17", "trend": "+3" },
+        { "label": "待回复消息", "value": "5", "trend": "-2" },
+        { "label": "库存预警", "value": "2 件" }
+      ],
+      "todos": [
+        { "text": "10:00 和王总确认合同条款", "done": false },
+        { "text": "回复 3 位客户的报价咨询", "done": false },
+        { "text": "下午补货：A4 纸、墨盒", "done": true }
+      ],
+      "note": "这是示例数据。让你的 Agent 用 set_app_data 更新 today-board 的 report 键，这里会实时刷新。"
+    } } },
+  { "id": "water", "name": "喝水打卡", "icon": "💧", "description": "每天 2000ml 喝水目标", "file": "water.html" },
+  { "id": "ledger", "name": "记账本", "icon": "🧾", "description": "简单好用的个人记账", "file": "ledger.html" },
+  { "id": "weather", "name": "天气", "icon": "🌤️", "description": "城市天气与 7 天预报", "file": "weather.html" }
+]

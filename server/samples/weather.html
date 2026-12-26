@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#eef3fb; --card:rgba(255,255,255,.72); --ink:#122033; --mute:#5c6b80; --accent:#2f6fed; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0c1220; --card:rgba(255,255,255,.06); --ink:#eef3fb; --mute:#94a3b8; --accent:#7aa5ff; } }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:16px 16px 32px; min-height:100vh; background:linear-gradient(180deg, color-mix(in srgb, var(--accent) 22%, var(--bg)), var(--bg) 60%); color:var(--ink); font:15px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+  .chips { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
+  .chips button { flex:none; border:0; border-radius:99px; padding:7px 14px; background:var(--card); color:var(--ink); font:inherit; font-size:14px; cursor:pointer; }
+  .chips button.on { background:var(--accent); color:#fff; }
+  .now { text-align:center; padding:28px 0 18px; }
+  .now .city { font-size:18px; font-weight:600; }
+  .now .temp { font-size:84px; font-weight:200; line-height:1; letter-spacing:-4px; margin:6px 0; }
+  .now .desc { color:var(--mute); }
+  .card { background:var(--card); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border-radius:18px; padding:14px 16px; margin-top:12px; }
+  .card h3 { margin:0 0 8px; font-size:13px; color:var(--mute); font-weight:600; }
+  .hours { display:flex; gap:16px; overflow-x:auto; scrollbar-width:none; }
+  .h { flex:none; text-align:center; font-size:13px; }
+  .h b { display:block; font-size:22px; font-weight:400; margin:2px 0; }
+  .d { display:grid; grid-template-columns:52px 32px 1fr; align-items:center; gap:8px; padding:7px 0; }
+  .d .rng { display:flex; align-items:center; gap:8px; font-size:14px; }
+  .d .rng i { flex:1; height:5px; border-radius:3px; background:linear-gradient(90deg,#74c0fc,#ffa94d); opacity:.85; }
+  .muted { color:var(--mute); text-align:center; padding:40px 0; }
+  .src { color:var(--mute); font-size:11px; text-align:center; margin-top:16px; }
+</style>
+</head>
+<body>
+  <div class="chips" id="chips"></div>
+  <div id="main"><div class="muted">加载中…</div></div>
+  <div class="src">数据来源 Open-Meteo</div>
+<script>
+  const CITIES = [['📍 定位', null, null], ['北京', 39.90, 116.40], ['上海', 31.23, 121.47], ['广州', 23.13, 113.26], ['深圳', 22.54, 114.06], ['杭州', 30.27, 120.15], ['成都', 30.66, 104.07], ['武汉', 30.59, 114.30]];
+  const WMO = { 0:['☀️','晴'],1:['🌤️','大部晴朗'],2:['⛅','多云'],3:['☁️','阴'],45:['🌫️','雾'],48:['🌫️','雾凇'],51:['🌦️','毛毛雨'],53:['🌦️','毛毛雨'],55:['🌧️','毛毛雨'],61:['🌧️','小雨'],63:['🌧️','中雨'],65:['🌧️','大雨'],71:['🌨️','小雪'],73:['🌨️','中雪'],75:['❄️','大雪'],80:['🌦️','阵雨'],81:['🌧️','阵雨'],82:['⛈️','强阵雨'],95:['⛈️','雷雨'],96:['⛈️','雷雨冰雹'],99:['⛈️','雷雨冰雹'] };
+  const w = (c) => WMO[c] || ['🌡️', '—'];
+  let current = '上海';
+
+  function chips() {
+    document.getElementById('chips').innerHTML = CITIES.map(([n]) => `<button class="${n === current ? 'on' : ''}">${n}</button>`).join('');
+  }
+  async function show(name) {
+    let [, lat, lon] = CITIES.find((c) => c[0] === name);
+    if (lat == null) {
+      try { ({ latitude: lat, longitude: lon } = await pb.location()); }
+      catch (e) { pb.toast(e.message); return; }
+    }
+    current = name; chips();
+    pb.storage.set('city', name);
+    document.getElementById('main').innerHTML = '<div class="muted">加载中…</div>';
+    try {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7`;
+      const res = await pb.fetch(url);
+      if (!res.ok) throw new Error('天气服务暂时不可用');
+      render(name, JSON.parse(res.body));
+    } catch (e) {
+      document.getElementById('main').innerHTML = `<div class="muted">😵 ${e.message}<br>点上方城市重试</div>`;
+    }
+  }
+  function render(name, d) {
+    const c = d.current;
+    const nowIdx = d.hourly.time.findIndex((t) => t >= c.time.slice(0, 13));
+    const hours = d.hourly.time.slice(nowIdx, nowIdx + 24).map((t, i) => `<div class="h">${i ? t.slice(11, 13) + '时' : '现在'}<b>${w(d.hourly.weather_code[nowIdx + i])[0]}</b>${Math.round(d.hourly.temperature_2m[nowIdx + i])}°</div>`).join('');
+    const days = d.daily.time.map((t, i) => `<div class="d"><span>${i ? '周' + '日一二三四五六'[new Date(t).getDay()] : '今天'}</span><span>${w(d.daily.weather_code[i])[0]}</span><div class="rng">${Math.round(d.daily.temperature_2m_min[i])}°<i></i>${Math.round(d.daily.temperature_2m_max[i])}°</div></div>`).join('');
+    document.getElementById('main').innerHTML = `
+      <div class="now"><div class="city">${name}</div><div class="temp">${Math.round(c.temperature_2m)}°</div>
+      <div class="desc">${w(c.weather_code)[1]} · 体感 ${Math.round(c.apparent_temperature)}° · 湿度 ${c.relative_humidity_2m}%</div></div>
+      <div class="card"><h3>24 小时</h3><div class="hours">${hours}</div></div>
+      <div class="card"><h3>7 天预报</h3>${days}</div>`;
+  }
+  document.getElementById('chips').addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') show(e.target.textContent); });
+  (async () => {
+    const saved = await pb.storage.get('city');
+    current = CITIES.some((c) => c[0] === saved && c[1] != null) ? saved : '上海';
+    chips(); show(current);
+  })();
+</script>
+</body>
+</html>

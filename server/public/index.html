@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="掌盒">
+<meta name="pb-api" content="">
+<meta name="pb-ui" content="">
+<title>掌盒</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <!-- 首次启动：用户同意协议之前不收集任何信息、不请求服务器 -->
+  <div id="consent" class="consent" hidden>
+    <div class="consent-panel">
+      <h2>欢迎使用掌盒</h2>
+      <div id="consent-main">
+        <p>在使用前，请阅读 <a href="/terms.html" target="_blank">《用户协议》</a> 和 <a href="/privacy.html" target="_blank">《隐私政策》</a>。我们会这样处理你的信息：</p>
+        <ul>
+          <li>用你的<b>手机号</b>注册和登录，仅用于发送验证码，不用于营销；</li>
+          <li>你的小应用和数据存在你连接的掌盒服务器上，只有你本人和你授权的 Agent 能访问；</li>
+          <li>不读取通讯录、相册；小应用需要拍照、定位时，会在使用时单独征得你的同意；</li>
+          <li>你可以随时在「我的」页面注销账号，删除全部数据。</li>
+        </ul>
+        <button id="consent-yes" class="primary" type="button">同意并继续</button>
+        <button id="consent-no" class="consent-no" type="button">不同意</button>
+      </div>
+      <div id="consent-refused" hidden>
+        <p>需要你同意《用户协议》和《隐私政策》才能使用掌盒。如果不同意，将无法使用本应用。</p>
+        <button id="consent-back" class="primary" type="button">再看看</button>
+        <button id="consent-exit" class="consent-no" type="button">退出掌盒</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- App 更新 -->
+  <div id="update" class="consent" hidden>
+    <div class="consent-panel">
+      <h2 id="update-title">发现新版本</h2>
+      <p id="update-notes"></p>
+      <div id="update-progress" class="progress" hidden><i id="update-bar"></i></div>
+      <p id="update-status" class="update-status"></p>
+      <button id="update-go" class="primary" type="button">立即更新</button>
+      <button id="update-later" class="consent-no" type="button">稍后</button>
+    </div>
+  </div>
+
+  <!-- 一键添加到桌面没生效时的引导 -->
+  <div id="pin-guide" class="consent" hidden>
+    <div class="consent-panel">
+      <h2 id="pin-guide-title">没有添加成功？</h2>
+      <div id="pin-guide-perm">
+        <p>部分手机（一加、OPPO、realme、小米、vivo 等）需要先允许掌盒「<b>桌面快捷方式</b>」权限：</p>
+        <p class="pin-steps">系统设置 → 应用 → 掌盒 → 权限 → 桌面快捷方式 → 允许</p>
+        <button id="pin-guide-settings" class="primary" type="button">去开启权限</button>
+      </div>
+      <p id="pin-guide-manual"></p>
+      <button id="pin-guide-ok" class="consent-no" type="button">知道了（已经加上了也请点这里）</button>
+    </div>
+  </div>
+
+  <!-- 登录 -->
+  <section id="login" class="pair" hidden>
+    <div class="pair-logo"><img src="/icon.svg" alt=""></div>
+    <h1>掌盒</h1>
+    <p>你的 Agent 做的东西，都装在这里。</p>
+    <form id="login-form" class="login" novalidate>
+      <input id="phone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="11" placeholder="手机号">
+      <div class="code-row">
+        <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="验证码">
+        <button id="send-code" type="button">获取验证码</button>
+      </div>
+      <label class="agree"><input id="agree" type="checkbox"> 我已阅读并同意 <a href="/terms.html" target="_blank">用户协议</a> 和 <a href="/privacy.html" target="_blank">隐私政策</a></label>
+      <button id="login-btn" class="primary" type="submit">登录 / 注册</button>
+      <div id="login-err" class="err" hidden></div>
+      <div class="login-tip">未注册的手机号验证后自动创建账号</div>
+    </form>
+  </section>
+
+  <!-- 主界面 -->
+  <div id="shell" class="shell" hidden>
+    <main>
+      <section id="view-home" class="view">
+        <header class="home-head">
+          <div>
+            <div id="date" class="date"></div>
+            <div id="greet" class="greet"></div>
+          </div>
+          <span id="status" class="status">连接中</span>
+          <button id="edit-done" class="edit-done" type="button" hidden>完成</button>
+        </header>
+        <div class="section-title">我的小应用 <span id="app-count"></span></div>
+        <div id="grid" class="grid"></div>
+        <div id="empty" class="empty" hidden>
+          <div class="empty-emoji">🪄</div>
+          <p>还没有小应用。<br>对电脑上的 Agent 说：<br><b>「用掌盒给我做一个喝水提醒」</b></p>
+        </div>
+        <div class="tip">
+          <div class="tip-title">做个新的？</div>
+          <div class="tip-body">在 WorkBuddy、Claude 或任意接入掌盒 MCP 的 Agent 里描述你想要的工具，它会出现在这里，改一句就自动更新。</div>
+        </div>
+      </section>
+
+      <section id="view-chat" class="view" hidden>
+        <header class="page-head chat-head"><h2>对 Agent 说</h2><span id="helper-status" class="status">电脑离线</span></header>
+        <p class="note chat-tip">说出你想要的小应用，电脑上的 Agent（如 WorkBuddy）会帮你做好，直接出现在掌盒里。需要电脑开着并运行「掌盒电脑助手」。</p>
+        <div id="exec-pick" class="exec-pick" hidden>
+          <button data-exec="helper" type="button">电脑上的 Agent</button>
+          <button data-exec="builtin" type="button">云端 AI <span class="beta">内测</span></button>
+        </div>
+        <div id="chat" class="chat"></div>
+        <form id="chat-form" class="chat-input">
+          <textarea id="chat-text" rows="1" maxlength="1000" placeholder="例如：帮我做个脑筋急转弯"></textarea>
+          <button id="chat-send" class="primary" type="submit">发送</button>
+        </form>
+      </section>
+
+      <section id="view-inbox" class="view" hidden>
+        <header class="page-head"><h2>消息</h2></header>
+        <div id="inbox" class="inbox"></div>
+      </section>
+
+      <section id="view-me" class="view" hidden>
+        <header class="page-head"><h2>我的</h2></header>
+        <div class="list">
+          <div class="row"><span>账号</span><span id="me-phone">—</span></div>
+          <button class="row btn-row" id="btn-plan" type="button"><span>套餐</span><span id="me-plan">—</span></button>
+          <button class="row btn-row" id="btn-version" type="button"><span>版本</span><span id="me-version">网页版</span></button>
+          <div class="row"><span>连接状态</span><span id="me-status">—</span></div>
+          <div class="row"><span>小应用数量</span><span id="me-count">—</span></div>
+          <button class="row btn-row" id="btn-notify" type="button"><span>开启系统通知</span><span id="me-notify">—</span></button>
+        </div>
+
+        <div class="section-title">连接你的 Agent</div>
+        <div class="list keybox">
+          <p class="note">把下面的配置填到 WorkBuddy、Cursor 等 Agent 的 MCP 设置里，Agent 就能把小应用发到你的掌盒。<b>密钥等同于你的账号，不要发给别人。</b></p>
+          <pre id="mcp-config">加载中…</pre>
+          <div class="key-actions">
+            <button id="btn-copy" type="button">复制配置</button>
+            <button id="btn-show" type="button">显示密钥</button>
+            <button id="btn-rotate" type="button">重置密钥</button>
+          </div>
+        </div>
+
+        <div class="list">
+          <a class="row btn-row" href="/terms.html" target="_blank"><span>用户协议</span><span>›</span></a>
+          <a class="row btn-row" href="/privacy.html" target="_blank"><span>隐私政策</span><span>›</span></a>
+        </div>
+        <div class="list">
+          <button class="row btn-row" id="btn-logout" type="button"><span>退出登录</span><span></span></button>
+          <button class="row btn-row danger" id="btn-delete" type="button"><span>注销账号</span><span></span></button>
+        </div>
+      </section>
+    </main>
+
+    <nav class="tabs">
+      <button data-tab="home" class="on" type="button"><span class="ti">◫</span>小应用</button>
+      <button data-tab="chat" type="button"><span class="ti">✦</span>对 Agent 说</button>
+      <button data-tab="inbox" type="button"><span class="ti">✉︎</span>消息<i id="badge" class="badge" hidden></i></button>
+      <button data-tab="me" type="button"><span class="ti">◉</span>我的</button>
+    </nav>
+  </div>
+
+  <!-- 运行中的小应用 -->
+  <section id="runner" class="runner" hidden>
+    <header class="runner-bar">
+      <button id="run-back" class="icon-btn" type="button" aria-label="返回">‹</button>
+      <div class="runner-title"><span id="run-icon"></span><span id="run-name"></span></div>
+      <button id="run-more" class="icon-btn" type="button" aria-label="更多">⋯</button>
+    </header>
+    <div class="runner-body"><iframe id="frame" title="小应用" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads"></iframe></div>
+  </section>
+
+  <!-- 文件夹 -->
+  <div id="folder" class="folder-overlay" hidden>
+    <div class="folder-panel">
+      <div class="folder-head">
+        <input id="folder-name" maxlength="12" readonly aria-label="文件夹名称">
+        <button id="folder-done" type="button">完成</button>
+      </div>
+      <div id="folder-grid" class="grid"></div>
+      <p class="folder-tip">长按图标可拖动排序；拖到框外放回桌面</p>
+    </div>
+  </div>
+
+  <!-- 底部操作表 -->
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-panel">
+      <div id="sheet-info" class="sheet-info"></div>
+      <button data-act="pin-widget" class="native-only" type="button">添加为桌面卡片</button>
+      <button data-act="pin-shortcut" class="native-only" type="button">添加桌面图标</button>
+      <button data-act="share" class="share-only" type="button" hidden>分享</button>
+      <button data-act="versions" type="button">历史版本</button>
+      <button data-act="reload" type="button">重新加载</button>
+      <button data-act="delete" class="danger" type="button">删除此小应用</button>
+      <button data-act="cancel" class="cancel" type="button">取消</button>
+    </div>
+  </div>
+
+  <!-- 分享 -->
+  <div id="share-dlg" class="consent" hidden>
+    <div class="consent-panel">
+      <h2>分享小应用 <span class="beta">内测</span></h2>
+      <p id="share-status" class="share-status"></p>
+      <div id="share-link-box" class="share-link" hidden><code id="share-link"></code></div>
+      <p class="note">别人打开链接就能直接用（微信里也能打开），用的数据只存在他自己的设备上，看不到你的数据。分享前会自动做内容检查。</p>
+      <button id="share-go" class="primary" type="button">生成分享链接</button>
+      <button id="share-copy" class="consent-no" type="button" hidden>复制链接</button>
+      <button id="share-stop" class="consent-no" type="button" hidden>取消分享</button>
+      <button id="share-close" class="consent-no" type="button">关闭</button>
+    </div>
+  </div>
+
+  <!-- 历史版本 -->
+  <div id="ver-dlg" class="consent" hidden>
+    <div class="consent-panel">
+      <h2>历史版本</h2>
+      <p class="note">改坏了可以退回以前的版本。退回会生成一个新版本，原来的历史都还在。</p>
+      <div id="ver-list" class="ver-list"></div>
+      <button id="ver-close" class="consent-no" type="button">关闭</button>
+    </div>
+  </div>
+
+  <!-- 开通会员 -->
+  <div id="pay-dlg" class="consent" hidden>
+    <div class="consent-panel">
+      <h2>开通会员</h2>
+      <p class="note">会员可以放更多小应用、更多数据和联网额度，云端 AI 额度也更多。续费在原到期日上顺延。</p>
+      <div id="pay-products" class="pay-products"></div>
+      <div id="pay-channels"></div>
+      <button id="pay-close" class="consent-no" type="button">关闭</button>
+    </div>
+  </div>
+
+  <!-- 收藏别人分享的小应用 -->
+  <div id="fork-dlg" class="consent" hidden>
+    <div class="consent-panel">
+      <h2 id="fork-title">收藏小应用</h2>
+      <p id="fork-desc"></p>
+      <p class="note">收藏后会复制一份到你的掌盒，之后就是你自己的，可以让你的 Agent 接着改。该小应用由 AI 生成。</p>
+      <button id="fork-go" class="primary" type="button">收藏到我的掌盒</button>
+      <button id="fork-cancel" class="consent-no" type="button">取消</button>
+    </div>
+  </div>
+
+  <div id="banner" class="banner" hidden><div class="banner-title"></div><div class="banner-body"></div></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

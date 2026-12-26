@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --mute:#6e6e74; --line:#e7e5e0; --accent:#3d5afe; --ok:#2b8a3e; --bad:#e03131; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111113; --card:#1c1c1f; --ink:#f2f2f3; --mute:#9a9aa2; --line:#2b2b30; --accent:#8c9eff; --ok:#69db7c; --bad:#ff8787; } }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:16px 16px 32px; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+  .env { font-size:13px; color:var(--mute); margin:0 2px 12px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .grid button { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:16px; padding:16px 10px; font:inherit; text-align:left; cursor:pointer; min-height:96px; }
+  .grid button:active { transform:scale(.97); }
+  .grid b { display:block; font-size:24px; margin-bottom:4px; }
+  .grid span { font-size:13px; color:var(--mute); }
+  .grid button.wide { grid-column:span 2; min-height:auto; display:flex; gap:12px; align-items:center; }
+  .grid button.wide b { margin:0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px 14px; margin-top:12px; }
+  .card h3 { margin:0 0 6px; font-size:13px; color:var(--mute); font-weight:600; }
+  .log div { font-size:13px; padding:6px 0; border-top:1px solid var(--line); word-break:break-all; }
+  .log div:first-child { border-top:0; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+  img { max-width:100%; border-radius:12px; margin-top:8px; display:block; }
+  .tip { font-size:12px; color:var(--mute); margin-top:12px; line-height:1.6; }
+</style>
+</head>
+<body>
+  <div class="env" id="env"></div>
+  <div class="grid">
+    <button id="loc"><b>📍</b>定位<br><span>获取大致位置</span></button>
+    <button id="cam"><b>📷</b>拍照 / 选图<br><span>相机或相册</span></button>
+    <button id="rem"><b>⏰</b>10 秒后提醒<br><span>点完马上锁屏试试</span></button>
+    <button id="vib"><b>📳</b>震动<br><span>震 3 下</span></button>
+    <button id="rem1m" class="wide"><b>🕐</b><div>1 分钟后提醒<br><span>可以把掌盒彻底关掉再等</span></div></button>
+    <button id="live" class="wide"><b>⏳</b><div>常驻倒计时 2 分钟<br><span>下拉通知栏看倒计时，新系统上状态栏会出现小胶囊</span></div></button>
+  </div>
+  <div class="card"><h3>诊断信息 <a href="#" id="refresh" style="float:right;font-weight:400;color:var(--accent);text-decoration:none">刷新</a></h3><div class="log" id="diag"><div>加载中…</div></div></div>
+  <div class="card" id="photo-card" hidden><h3>刚才的图片</h3><img id="photo" alt=""></div>
+  <div class="card"><h3>结果</h3><div class="log" id="log"><div>点上面的按钮开始测试</div></div></div>
+  <p class="tip">第一次用定位、拍照、提醒时，手机会弹出授权请求，选“允许”。如果之前点了“拒绝”，需要到系统设置 → 应用 → 掌盒 → 权限里打开。<br>
+  收不到提醒时：① 系统设置 → 通知 → 掌盒，确认允许通知；② 部分手机（小米、OPPO、vivo、华为等）还要在「应用管理 → 掌盒」里打开<b>自启动 / 允许后台运行</b>，否则锁屏后提醒会被系统拦截。</p>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const time = () => new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  function log(text, cls) {
+    const el = document.createElement('div');
+    el.textContent = `${time()}  ${text}`;
+    if (cls) el.className = cls;
+    const box = $('log');
+    if (box.firstChild && box.firstChild.textContent === '点上面的按钮开始测试') box.innerHTML = '';
+    box.prepend(el);
+  }
+  $('env').textContent = pb.app.native ? '运行环境：掌盒 App（原生能力可用）' : '运行环境：网页版（定位、拍照、后台提醒受浏览器限制）';
+
+  const STATE = { granted: '✓ 已允许', denied: '✗ 未允许', prompt: '未询问', 'prompt-with-rationale': '未询问' };
+  async function diagnose() {
+    if (!pb.diagnose) { $('diag').innerHTML = '<div class="bad">当前 App 版本太旧，请先更新</div>'; return; }
+    const d = await pb.diagnose().catch((e) => ({ error: e.message }));
+    const rows = d.error ? [`读取失败：${d.error}`] : !d.native ? ['网页版，没有原生通知能力'] : [
+      `App 版本：${d.app ? `${d.app.version}（${d.app.build}）` : '未知'}`,
+      `通知权限：${STATE[d.notifications] || d.notifications || '未知'}`,
+      `闹钟和提醒（准时提醒）：${d.exactAlarm ? (STATE[d.exactAlarm] || d.exactAlarm) : '本机系统不需要'}`,
+      `待触发的提醒：${d.pending} 个`,
+    ];
+    $('diag').innerHTML = rows.map((r) => `<div class="${r.includes('✗') ? 'bad' : ''}">${r}</div>`).join('');
+  }
+  $('refresh').onclick = (e) => { e.preventDefault(); diagnose(); };
+  diagnose();
+
+  $('loc').onclick = async () => {
+    log('正在定位…');
+    try {
+      const p = await pb.location();
+      log(`✓ 定位成功：纬度 ${p.latitude.toFixed(3)}，经度 ${p.longitude.toFixed(3)}，精度约 ${Math.round(p.accuracy)} 米`, 'ok');
+    } catch (e) { log(`✗ 定位失败：${e.message}`, 'bad'); }
+  };
+
+  $('cam').onclick = async () => {
+    try {
+      const img = await pb.pickImage({ maxSize: 1024 });
+      if (!img) return log('已取消选图');
+      $('photo').src = img;
+      $('photo-card').hidden = false;
+      log(`✓ 拿到图片，压缩后约 ${Math.round(img.length * 0.75 / 1024)} KB`, 'ok');
+    } catch (e) { log(`✗ 拍照 / 选图失败：${e.message}`, 'bad'); }
+  };
+
+  async function remindIn(seconds, label) {
+    try {
+      const at = Date.now() + seconds * 1000;
+      await pb.notifyAt(at, '⏰ 掌盒提醒测试', `这是 ${label}前设置的提醒，收到说明定时提醒正常`);
+      log(`✓ 已设置提醒，将在 ${new Date(at).toLocaleTimeString('zh-CN', { hour12: false })} 弹出`, 'ok');
+    } catch (e) { log(`✗ 设置提醒失败：${e.message}`, 'bad'); }
+    diagnose();
+  }
+  $('rem').onclick = () => remindIn(10, '10 秒');
+  $('rem1m').onclick = () => remindIn(60, '1 分钟');
+
+  let liveId = null;
+  $('live').onclick = async () => {
+    if (!pb.live) return log('✗ 当前 App 版本太旧，请先更新', 'bad');
+    try {
+      if (liveId) { await pb.live.stop(liveId); liveId = null; return log('已结束常驻倒计时'); }
+      const endAt = Date.now() + 120000;
+      liveId = await pb.live.start({ title: '🍅 专注中', text: '常驻倒计时测试', endAt });
+      if (liveId == null) return log('网页版没有常驻通知', 'bad');
+      await pb.notifyAt(endAt, '⏳ 倒计时结束', '常驻倒计时测试完成');
+      log('✓ 已开始常驻倒计时，下拉通知栏查看；再点一次可以结束', 'ok');
+    } catch (e) { log(`✗ 常驻倒计时失败：${e.message}`, 'bad'); }
+  };
+
+  $('vib').onclick = async () => {
+    const ok = await pb.vibrate([200, 120, 200, 120, 200]);
+    log(ok ? '✓ 已发出震动指令（手机静音 / 关闭触感反馈时可能不震）' : '✗ 当前环境不支持震动', ok ? 'ok' : 'bad');
+  };
+</script>
+</body>
+</html>

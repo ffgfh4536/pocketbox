@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --mute:#6e6e74; --line:#e7e5e0; --accent:#3d5afe; --up:#2b8a3e; --down:#e03131; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111113; --card:#1c1c1f; --ink:#f2f2f3; --mute:#9a9aa2; --line:#2b2b30; --accent:#8c9eff; --up:#69db7c; --down:#ff8787; } }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:16px 16px 32px; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+  .head { display:flex; justify-content:space-between; align-items:baseline; margin:4px 2px 14px; }
+  .head h1 { font-size:22px; margin:0; letter-spacing:-.3px; }
+  .head small { color:var(--mute); font-size:12px; }
+  .live { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--up); margin-right:5px; vertical-align:1px; }
+  .flash { animation:flash 1s ease; }
+  @keyframes flash { 0% { box-shadow:0 0 0 3px var(--accent); } 100% { box-shadow:0 0 0 0 transparent; } }
+  .kpis { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px 14px; }
+  .kpi .l { font-size:12px; color:var(--mute); }
+  .kpi .v { font-size:24px; font-weight:700; letter-spacing:-.5px; margin-top:2px; }
+  .kpi .t { font-size:12px; font-weight:600; }
+  .t.up { color:var(--up); } .t.down { color:var(--down); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px 14px; margin-top:12px; }
+  .card h3 { margin:0 0 6px; font-size:13px; color:var(--mute); font-weight:600; }
+  .todo { display:flex; gap:10px; align-items:flex-start; padding:9px 0; border-top:1px solid var(--line); cursor:pointer; }
+  .todo:first-of-type { border-top:0; }
+  .box { flex:none; width:20px; height:20px; border-radius:6px; border:2px solid var(--line); margin-top:1px; display:grid; place-items:center; font-size:13px; color:#fff; }
+  .todo.done .box { background:var(--accent); border-color:var(--accent); }
+  .todo.done span { color:var(--mute); text-decoration:line-through; }
+  .note { white-space:pre-wrap; font-size:14px; }
+  .muted { color:var(--mute); font-size:13px; }
+</style>
+</head>
+<body>
+  <div class="head"><h1 id="title">今日看板</h1><small id="time"></small></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="card" id="todo-card"><h3>待办</h3><div id="todos"></div></div>
+  <div class="card" id="note-card"><h3>Agent 留言</h3><div class="note" id="note"></div></div>
+  <p class="muted" style="text-align:center;margin-top:16px">这个看板由电脑上的 Agent 通过 set_app_data 实时更新</p>
+<script>
+  let report = null;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+
+  function render(flash) {
+    const r = report || {};
+    $('title').textContent = r.title || '今日看板';
+    $('time').innerHTML = r.updatedAt ? `<i class="live"></i>${new Date(r.updatedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 更新` : '';
+    $('kpis').innerHTML = (r.kpis || []).map((k) => `<div class="kpi"><div class="l">${esc(k.label)}</div><div class="v">${esc(k.value)}</div>${k.trend ? `<div class="t ${String(k.trend).startsWith('-') ? 'down' : 'up'}">${esc(k.trend)}</div>` : ''}</div>`).join('');
+    const todos = r.todos || [];
+    $('todo-card').hidden = !todos.length;
+    $('todos').innerHTML = todos.map((t, i) => `<div class="todo${t.done ? ' done' : ''}" data-i="${i}"><div class="box">${t.done ? '✓' : ''}</div><span>${esc(t.text)}</span></div>`).join('');
+    $('note-card').hidden = !r.note;
+    $('note').textContent = r.note || '';
+    if (flash) document.querySelectorAll('.kpi, .card').forEach((el) => { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); });
+  }
+  async function load(flash) { report = await pb.storage.get('report'); render(flash); updateWidget(); }
+  // 桌面卡片：待办
+  function updateWidget() {
+    const todos = (report && report.todos) || [];
+    pb.widget?.set({ type: 'list', title: (report && report.title) || '今日看板', items: todos.slice(0, 4).map((t) => ({ text: t.text, done: !!t.done })) }).catch(() => {});
+  }
+
+  $('todos').addEventListener('click', async (e) => {
+    const row = e.target.closest('.todo'); if (!row) return;
+    const t = report.todos[Number(row.dataset.i)];
+    t.done = !t.done;
+    render();
+    pb.vibrate(15);
+    await pb.storage.set('report', report);   // Agent 可用 get_app_data 读到勾选结果
+    updateWidget();
+  });
+  pb.on('data', () => { load(true); pb.toast('看板已更新'); });
+  load();
+</script>
+</body>
+</html>

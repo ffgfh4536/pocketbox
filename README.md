@@ -1,0 +1,110 @@
+# 掌盒 PocketBox
+
+手机上的小应用容器。你用自己的 AI Agent（Claude、Cursor、WorkBuddy……）说一句「给我做个喝水提醒」，它通过 MCP 把做好的小应用发到你手机上，点开就能用，改一句就自动更新。
+
+*PocketBox is a self-hosted container app for your phone. Your own AI agent builds single-file HTML mini apps and publishes them to it over MCP. The UI and docs are in Chinese.*
+
+```
+你的 Agent ──MCP（个人密钥）──▶ 掌盒服务（Node.js + MySQL）◀── 手机（安卓 App 或浏览器）
+```
+
+> 这是一次性公开的个人项目，不保证持续维护，也不提供公共服务器，需要自己部署。
+
+## 有什么
+
+- **小应用**：单文件 HTML，在沙箱 iframe 里运行，通过 `window.pb` 使用存储、通知、定时提醒、拍照、定位、震动、联网等能力。接口说明见 [SKILL.md](server/skill/pocketbox/SKILL.md)。
+- **MCP 接口**：发布、修改、读写小应用数据、推送通知、版本回滚。
+- **桌面**：长按拖动、文件夹、历史版本；安卓上可以把小应用放成桌面图标或桌面卡片。
+- **对 Agent 说**：在手机上提需求，电脑助手唤起你电脑上的 WorkBuddy 去做；也可以接 DeepSeek 等 OpenAI 兼容接口，由服务器直接做。
+- **电脑 Claude**：在手机上和自己电脑里的 Claude Code 对话，内容端到端加密，服务器看不到。
+- **其他**：多用户、管理后台、分享页和审核、安装包更新、界面热更新。
+
+## 目录
+
+| 目录 | 内容 |
+|---|---|
+| `server/` | 服务端、手机界面（`public/`）、电脑助手（`helper/`）、给 Agent 用的技能（`skill/`） |
+| `app/` | 安卓外壳（Capacitor），界面来自 `server/public` |
+
+## 跑起来
+
+需要 Node.js 22 以上、MySQL 8。
+
+1. 建数据库和账号（表会在启动时自动建好）：
+
+   ```sql
+   CREATE DATABASE pocketbox CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   CREATE USER 'pocketbox'@'127.0.0.1' IDENTIFIED BY '改成你的密码';
+   GRANT ALL ON pocketbox.* TO 'pocketbox'@'127.0.0.1';
+   ```
+
+2. 把 `pocketbox.env.example` 复制成 `pocketbox.env`，填好 `PB_DB_URL`。
+3. 启动：
+
+   ```bash
+   cd server
+   npm ci
+   npm start
+   ```
+
+4. 浏览器打开 `http://localhost:3700`，用手机号登录。没配短信时，验证码打印在服务端的输出里。
+
+## 接入你的 Agent
+
+登录后在「我的」页面复制 MCP 配置。支持 HTTP 的 Agent 直接连 `<服务地址>/mcp`，请求头带 `x-pb-key: <密钥>`；只支持本地命令的用转接器：
+
+```json
+{ "mcpServers": { "pocketbox": { "command": "node", "args": ["<路径>/server/scripts/stdio-bridge.js"],
+  "env": { "PB_URL": "http://localhost:3700", "PB_KEY": "<你的 MCP 密钥>" } } } }
+```
+
+建议同时给 Agent 装上技能 `server/skill/pocketbox`。
+
+## 电脑助手（可选，Windows）
+
+把 `server/helper/config.example.json` 复制成同目录的 `config.json`，填服务地址和 MCP 密钥，然后运行 `node server/helper/helper.js`。
+
+- 开机自启：`powershell -ExecutionPolicy Bypass -File server\helper\install.ps1`，加 `-Uninstall` 卸载。
+- 电脑 Claude：把 `claude.enabled` 改成 `true`，本机要装好并登录 Claude Code；把 `server/samples/pc-claude.html` 发布成小应用；再运行 `node server/helper/helper.js --pair` 拿配对码在手机上配对。**配对后，手机上的操作等于你在电脑上用 Claude Code，配对码不要给别人。**
+
+## 打安卓包
+
+需要 JDK 21 和安卓 SDK（设置 `JAVA_HOME`、`ANDROID_HOME`）。
+
+```bash
+cd app
+npm ci
+PB_API_BASE=https://box.example.com npm run apk       # 调试包
+PB_API_BASE=https://box.example.com npm run release   # 正式包
+```
+
+- 服务器只有 http 时，先把它的地址加进 `app/android/app/src/main/res/xml/network_security_config.xml`。
+- 正式包要自己的签名：在 `app/release-signing/keystore.properties` 里写 `storeFile`（相对 `app/android/app/` 或绝对路径）、`storePassword`、`keyAlias`、`keyPassword`。这个目录不进版本库，请另外备份。
+- 要发给别人用，请改成你自己的包名：`app/capacitor.config.json` 和 `app/android/app/build.gradle` 里的 `cn.zhanghe.app`。
+- 发新版：`server/scripts/publish-apk.sh`、`server/scripts/publish-ui.sh`，用法见文件开头。
+
+## 配置
+
+全部写在 `pocketbox.env`，说明见 [pocketbox.env.example](pocketbox.env.example)。管理命令见 `server/scripts/admin.js` 开头，例如 `node scripts/admin.js users`。
+
+## 安全
+
+- 给别人用之前**必须配 HTTPS**，否则验证码和登录令牌是明文传输。
+- 小应用跑在没有 `allow-same-origin` 的沙箱里，拿不到登录会话和其他小应用的数据。
+- `pb.fetch` 由服务器转发，只放行公网地址，拒绝内网、本机和云服务器元数据地址（见 `server/lib/netguard.js`）。
+- 登录令牌在服务器上只存 SHA-256；MCP 密钥等同于账号，泄露后在「我的」页面重置。
+- `terms.html` 和 `privacy.html` 是草稿，对外提供服务前要自己补全并请人审核。
+- 发现安全问题，请用 GitHub 的私密漏洞报告（Security → Report a vulnerability），不要公开发 Issue。
+
+## 测试
+
+```bash
+cd server
+PB_TEST_DB_URL=mysql://用户:密码@127.0.0.1:3306/ npm test
+```
+
+账号要有建库、删库权限。每次测试新建 `pbtest_` 开头的临时库，测完删掉。
+
+## 协议
+
+[AGPL-3.0](LICENSE)。可以自由使用、修改和商用；如果你修改后对外提供网络服务，需要向用户公开修改后的源代码。

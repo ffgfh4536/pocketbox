@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f7f6f2; --card:#fff; --ink:#1f1d1a; --mute:#75716a; --line:#e9e6df; --accent:#d9480f; --soft:#fbe9dd; --in:#2b8a3e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#131211; --card:#1e1c1a; --ink:#f3f1ed; --mute:#a29d95; --line:#2e2b28; --accent:#ff8a50; --soft:#3a2418; --in:#69db7c; } }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:16px 16px 32px; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+  .sum { background:var(--accent); color:#fff; border-radius:20px; padding:18px 20px; }
+  .sum small { opacity:.85; font-size:13px; }
+  .sum .big { font-size:34px; font-weight:700; letter-spacing:-1px; margin:2px 0 8px; }
+  .sum .row { display:flex; gap:18px; font-size:13px; opacity:.92; }
+  .card { background:var(--card); border-radius:16px; padding:14px; margin-top:12px; }
+  .amount { display:flex; align-items:center; gap:8px; border-bottom:1px solid var(--line); padding-bottom:10px; }
+  .amount span { font-size:24px; color:var(--mute); }
+  .amount input { flex:1; min-width:0; border:0; outline:0; background:transparent; color:var(--ink); font:600 30px/1.2 inherit; }
+  .kind { display:flex; background:var(--bg); border-radius:10px; padding:3px; }
+  .kind button { border:0; background:none; color:var(--mute); font:inherit; font-size:13px; padding:6px 12px; border-radius:8px; cursor:pointer; }
+  .kind button.on { background:var(--card); color:var(--ink); font-weight:600; }
+  .cats { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:12px 0; }
+  .cats button { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:12px; padding:8px 0; font:inherit; font-size:13px; cursor:pointer; }
+  .cats button b { display:block; font-size:20px; font-weight:400; }
+  .cats button.on { border-color:var(--accent); background:var(--soft); }
+  .save { width:100%; border:0; border-radius:12px; background:var(--ink); color:var(--bg); font:600 16px inherit; padding:13px; cursor:pointer; }
+  .save:disabled { opacity:.35; }
+  h3 { font-size:13px; color:var(--mute); margin:20px 4px 8px; font-weight:600; }
+  .item { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+  .item:first-child { border-top:0; }
+  .item .ic { width:36px; height:36px; border-radius:10px; background:var(--bg); display:grid; place-items:center; font-size:18px; }
+  .item .mid { flex:1; min-width:0; }
+  .item .t { font-size:12px; color:var(--mute); }
+  .item .v { font-weight:600; }
+  .item .v.in { color:var(--in); }
+  .del { border:0; background:none; color:var(--mute); font-size:18px; cursor:pointer; padding:4px 6px; }
+  .muted { color:var(--mute); text-align:center; padding:18px 0; font-size:14px; }
+</style>
+</head>
+<body>
+  <div class="sum">
+    <small id="month"></small>
+    <div class="big" id="out">¥0</div>
+    <div class="row"><span id="inc">收入 ¥0</span><span id="cnt">0 笔</span></div>
+  </div>
+
+  <div class="card">
+    <div class="amount">
+      <span>¥</span>
+      <input id="amt" type="number" inputmode="decimal" placeholder="0.00" min="0" step="0.01">
+      <div class="kind"><button data-k="out" class="on">支出</button><button data-k="in">收入</button></div>
+    </div>
+    <div class="cats" id="cats"></div>
+    <button class="save" id="save" disabled>记一笔</button>
+  </div>
+
+  <h3>本月明细</h3>
+  <div class="card" id="list"></div>
+<script>
+  const CATS = { out: [['🍜','餐饮'],['🚇','交通'],['🛒','购物'],['🏠','住房'],['🎮','娱乐'],['💊','医疗'],['📚','学习'],['📦','其他']],
+                 in:  [['💼','工资'],['🧧','红包'],['📈','理财'],['📦','其他']] };
+  let entries = [], kind = 'out', cat = null;
+  const $ = (id) => document.getElementById(id);
+  const ym = (t) => new Date(t).toLocaleDateString('sv').slice(0, 7);
+  const money = (n) => '¥' + n.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+  function renderCats() {
+    $('cats').innerHTML = CATS[kind].map(([e, n]) => `<button data-c="${n}" class="${cat === n ? 'on' : ''}"><b>${e}</b>${n}</button>`).join('');
+    validate();
+  }
+  function validate() { $('save').disabled = !(Number($('amt').value) > 0 && cat); }
+  function render() {
+    const now = ym(Date.now());
+    const month = entries.filter((x) => ym(x.t) === now);
+    $('month').textContent = `${new Date().getMonth() + 1}月支出`;
+    $('out').textContent = money(month.filter((x) => x.kind === 'out').reduce((s, x) => s + x.amount, 0));
+    $('inc').textContent = '收入 ' + money(month.filter((x) => x.kind === 'in').reduce((s, x) => s + x.amount, 0));
+    $('cnt').textContent = `${month.length} 笔`;
+    const icon = (x) => (CATS[x.kind].find((c) => c[1] === x.cat) || ['📦'])[0];
+    $('list').innerHTML = month.length ? month.slice().reverse().map((x) => `
+      <div class="item">
+        <div class="ic">${icon(x)}</div>
+        <div class="mid"><div>${x.cat}</div><div class="t">${new Date(x.t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div></div>
+        <div class="v ${x.kind}">${x.kind === 'in' ? '+' : '-'}${money(x.amount).slice(1)}</div>
+        <button class="del" data-t="${x.t}" aria-label="删除">×</button>
+      </div>`).join('') : '<div class="muted">本月还没有记录</div>';
+  }
+  async function load() { entries = (await pb.storage.get('entries')) || []; render(); updateWidget(); }
+  // 桌面卡片：本月支出
+  function updateWidget() {
+    const month = entries.filter((x) => ym(x.t) === ym(Date.now()));
+    const out = month.filter((x) => x.kind === 'out').reduce((s, x) => s + x.amount, 0);
+    const inc = month.filter((x) => x.kind === 'in').reduce((s, x) => s + x.amount, 0);
+    pb.widget?.set({ type: 'number', title: `${new Date().getMonth() + 1}月支出`, value: money(out), sub: `${month.length} 笔 · 收入 ${money(inc)}` }).catch(() => {});
+  }
+
+  document.querySelector('.kind').addEventListener('click', (e) => {
+    const k = e.target.dataset.k; if (!k) return;
+    kind = k; cat = null;
+    document.querySelectorAll('.kind button').forEach((b) => b.classList.toggle('on', b.dataset.k === k));
+    renderCats();
+  });
+  $('cats').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; cat = b.dataset.c; renderCats(); });
+  $('amt').addEventListener('input', validate);
+  $('save').addEventListener('click', async () => {
+    entries.push({ t: Date.now(), kind, cat, amount: Math.round(Number($('amt').value) * 100) / 100 });
+    $('amt').value = ''; cat = null; renderCats(); render();
+    pb.vibrate(20);
+    await pb.storage.set('entries', entries);
+    updateWidget();
+    pb.toast('已记下');
+  });
+  $('list').addEventListener('click', async (e) => {
+    const t = Number(e.target.dataset.t); if (!t) return;
+    entries = entries.filter((x) => x.t !== t); render();
+    await pb.storage.set('entries', entries);
+    updateWidget();
+  });
+  pb.on('data', load);
+  renderCats();
+  load();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">掌盒</string>
+    <string name="title_activity_main">掌盒</string>
+    <string name="package_name">cn.zhanghe.app</string>
+    <string name="custom_url_scheme">cn.zhanghe.app</string>
+</resources>

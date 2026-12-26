@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="{{DESC}}">
+<meta name="pb-generator" content="ai">
+<title>{{TITLE}}</title>
+<style>
+  :root { --bg: #f6f5f2; --card: #fff; --text: #1d1d1f; --sub: #6e6e73; --line: rgba(0,0,0,.08); --accent: #3a7afe; --warn: #c2410c; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111113; --card: #1c1c1f; --text: #f2f2f2; --sub: #9a9aa0; --line: rgba(255,255,255,.1); --accent: #6c9bff; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .icon { font-size: 26px; line-height: 1; }
+  .title { flex: 1; min-width: 0; }
+  .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { font-size: 12px; color: var(--sub); }
+  .tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--sub); margin-right: 6px; }
+  .more { border: 0; background: none; color: var(--sub); font-size: 22px; padding: 4px 8px; }
+  main { flex: 1; position: relative; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  footer { display: flex; gap: 10px; align-items: center; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }
+  footer .hint { flex: 1; font-size: 12px; color: var(--sub); }
+  button.primary { border: 0; border-radius: 10px; padding: 10px 16px; background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; }
+  .state { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--sub); }
+  .state .big { font-size: 48px; margin-bottom: 8px; }
+  .mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; z-index: 10; }
+  .mask[hidden] { display: none; }
+  .panel { width: 100%; background: var(--card); border-radius: 16px 16px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .panel h3 { margin: 0 0 8px; font-size: 17px; }
+  .panel p { margin: 0 0 12px; color: var(--sub); font-size: 14px; }
+  .panel button, .panel a.btn { display: block; width: 100%; margin-top: 8px; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--text); font-size: 15px; text-align: center; text-decoration: none; }
+  .panel button.primary { border: 0; background: var(--accent); color: #fff; }
+  .reasons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .reasons label { border: 1px solid var(--line); border-radius: 16px; padding: 4px 12px; font-size: 13px; }
+  .reasons input { display: none; }
+  .reasons label:has(input:checked) { border-color: var(--accent); color: var(--accent); }
+  textarea { width: 100%; min-height: 64px; border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: none; color: var(--text); font: inherit; }
+  .wx-tip { position: fixed; inset: 0; background: rgba(0,0,0,.7); color: #fff; z-index: 20; text-align: right; padding: 16px 24px; font-size: 16px; }
+  .wx-tip[hidden] { display: none; }
+  .wx-tip .arrow { font-size: 40px; line-height: 1; }
+  .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: rgba(0,0,0,.8); color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 14px; z-index: 30; max-width: 80%; }
+  .toast[hidden] { display: none; }
+</style>
+</head>
+<body>
+  <header>
+    <span id="icon" class="icon">✨</span>
+    <div class="title">
+      <div id="name" class="name">加载中…</div>
+      <div class="meta"><span class="tag">AI 生成</span><span id="stats"></span></div>
+    </div>
+    <button id="more" class="more" type="button" aria-label="更多">⋯</button>
+  </header>
+  <main>
+    <iframe id="frame" title="小应用" sandbox="allow-scripts allow-forms allow-modals" hidden></iframe>
+    <div id="state" class="state"><div class="big">⏳</div><div>加载中…</div></div>
+  </main>
+  <footer id="bar" hidden>
+    <div class="hint">数据只保存在你自己的设备上</div>
+    <button id="fav" class="primary" type="button">收藏到我的掌盒</button>
+  </footer>
+
+  <!-- 没装 App / 唤起失败 -->
+  <div id="get" class="mask" hidden>
+    <div class="panel">
+      <h3>收藏到掌盒</h3>
+      <p>收藏后这个小应用会复制一份到你的掌盒里，之后就是你自己的，还可以让你的 Agent 接着改。</p>
+      <button id="get-open" class="primary" type="button">打开掌盒 App 收藏</button>
+      <a id="get-download" class="btn" href="#">下载掌盒 App（安卓）</a>
+      <a id="get-web" class="btn" href="#">用网页版收藏</a>
+      <button class="close" type="button">取消</button>
+    </div>
+  </div>
+
+  <!-- 更多：举报 -->
+  <div id="menu" class="mask" hidden>
+    <div class="panel">
+      <h3>关于这个小应用</h3>
+      <p>本小应用由用户借助 AI 生成并分享，内容不代表掌盒立场。请勿在其中输入密码、银行卡等敏感信息。</p>
+      <button id="open-report" type="button">举报</button>
+      <button class="close" type="button">取消</button>
+    </div>
+  </div>
+  <div id="report" class="mask" hidden>
+    <div class="panel">
+      <h3>举报</h3>
+      <div id="reasons" class="reasons"></div>
+      <textarea id="report-detail" maxlength="300" placeholder="补充说明（可选）"></textarea>
+      <button id="report-send" class="primary" type="button">提交举报</button>
+      <button class="close" type="button">取消</button>
+    </div>
+  </div>
+
+  <div id="wx" class="wx-tip" hidden><div class="arrow">↗</div><p>点右上角 <b>···</b><br>选择「在浏览器打开」后再收藏</p></div>
+  <div id="toast" class="toast" hidden></div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const id = location.pathname.split('/').pop();
+  const isWechat = /MicroMessenger/i.test(navigator.userAgent);
+  let info = null;
+
+  let toastTimer;
+  function toast(text) {
+    const t = $('#toast');
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 2200);
+  }
+  function showState(big, text) {
+    $('#state').innerHTML = '';
+    const b = document.createElement('div'); b.className = 'big'; b.textContent = big;
+    const d = document.createElement('div'); d.textContent = text;
+    $('#state').append(b, d);
+    $('#state').hidden = false;
+  }
+  document.querySelectorAll('.mask').forEach((m) => {
+    m.addEventListener('click', (e) => { if (e.target === m || e.target.classList.contains('close')) m.hidden = true; });
+  });
+
+  // ---------- 小应用运行：数据存在本机浏览器里，每个分享单独一份 ----------
+  const KEY = `pbs:${id}`;
+  const loadKv = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
+  let kv = loadKv();
+  const saveKv = () => { try { localStorage.setItem(KEY, JSON.stringify(kv)); } catch { throw new Error('浏览器存储已满或被禁用'); } };
+
+  // 和掌盒 App 里同一套 window.pb 接口；分享页里没有原生能力，相关接口给出友好提示
+  function bridge(info) {
+    let seq = 0;
+    const pending = new Map();
+    const listeners = {};
+    const call = (method, params) => new Promise((resolve, reject) => {
+      const id = ++seq;
+      pending.set(id, { resolve, reject });
+      parent.postMessage({ __pb: 1, id, method, params }, '*');
+    });
+    addEventListener('message', (e) => {
+      const d = e.data;
+      if (e.source !== parent || !d || !d.__pb) return;
+      if (d.event) { (listeners[d.event] || []).forEach((fn) => { try { fn(d.payload); } catch (err) { console.error(err); } }); return; }
+      const p = pending.get(d.id);
+      if (!p) return;
+      pending.delete(d.id);
+      d.error ? p.reject(new Error(d.error)) : p.resolve(d.result);
+    });
+    const pickImage = ({ maxSize = 1280, quality = 0.82 } = {}) => new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.onchange = () => {
+        const file = input.files && input.files[0];
+        if (!file) return resolve(null);
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * scale);
+          c.height = Math.round(img.height * scale);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(img.src);
+          resolve(c.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = () => resolve(null);
+        img.src = URL.createObjectURL(file);
+      };
+      input.click();
+    });
+    window.pb = Object.freeze({
+      app: info,
+      storage: Object.freeze({
+        get: (key) => call('storage.get', { key }),
+        set: (key, value) => call('storage.set', { key, value }),
+        remove: (key) => call('storage.set', { key, value: null }),
+        all: () => call('storage.all'),
+      }),
+      notify: (title, body) => call('notify', { title, body }),
+      notifyAt: (at, title, body) => call('notifyAt', { at: +new Date(at), title, body }),
+      cancelNotify: (id) => call('cancelNotify', { id }),
+      diagnose: () => call('diagnose'),
+      live: Object.freeze({ start: () => call('live.start'), stop: () => call('live.stop') }),
+      widget: Object.freeze({ set: () => call('widget.set'), clear: () => call('widget.set') }),
+      toast: (message) => call('toast', { message: String(message) }),
+      openUrl: (url) => call('openUrl', { url: String(url) }),
+      tts: Object.freeze({ speak: async () => { throw new Error('分享页不支持朗读，请在掌盒 App 里打开'); }, stop: async () => true, check: async () => ({ available: false }) }),
+      nav: Object.freeze({ push: async () => false, back: async () => false }),
+      vibrate: (ms) => call('vibrate', { ms }),
+      fetch: (url, opts) => call('fetch', { url }),
+      location: () => call('location'),
+      pickImage,
+      close: () => call('close'),
+      on: (event, fn) => { (listeners[event] || (listeners[event] = [])).push(fn); },
+    });
+  }
+  function buildDoc(html) {
+    const meta = { id: `share-${id}`, name: info.name, version: info.version, native: false, shared: true };
+    const inject = `<script>(${bridge.toString()})(${JSON.stringify(meta).replace(/</g, '\\u003c')});<\/script>`;
+    const viewport = /<meta[^>]+name=["']?viewport/i.test(html) ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">';
+    if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + viewport + inject);
+    return `<!doctype html><html><head><meta charset="utf-8">${viewport}${inject}</head><body>${html}</body></html>`;
+  }
+  const NEED_APP = '这个功能需要在掌盒 App 里使用，点下方「收藏到我的掌盒」';
+  const timers = new Map();
+  const handlers = {
+    'storage.get': ({ key }) => (key in kv ? kv[key] : null),
+    'storage.all': () => ({ ...kv }),
+    'storage.set': ({ key, value }) => {
+      if (typeof key !== 'string' || !key) throw new Error('key 不能为空');
+      if (value === null || value === undefined) delete kv[key]; else kv[key] = value;
+      saveKv();
+      return true;
+    },
+    notify: ({ title, body }) => { toast([title, body].filter(Boolean).join('：')); return true; },
+    notifyAt: ({ at, title, body }) => {
+      const tid = Math.floor(Math.random() * 2 ** 31);
+      const delay = Number(at) - Date.now();
+      if (!(delay >= -1000)) throw new Error('提醒时间必须是将来的时间');
+      if (delay > 86400000) throw new Error(NEED_APP);
+      timers.set(tid, setTimeout(() => toast([title, body].filter(Boolean).join('：')), Math.max(0, delay)));
+      return tid;
+    },
+    cancelNotify: ({ id: tid }) => { clearTimeout(timers.get(Number(tid))); timers.delete(Number(tid)); return true; },
+    'live.start': () => null,
+    'live.stop': () => true,
+    'widget.set': () => true,
+    diagnose: () => ({ native: false, shared: true }),
+    openUrl: async ({ url }) => {
+      let u;
+      try { u = new URL(String(url)); } catch { throw new Error('链接格式不对'); }
+      if (!/^https?:$/.test(u.protocol)) throw new Error('只能打开 http/https 链接');
+      if (!confirm(`用浏览器打开外部网页？\n\n${u.hostname}`)) return false;
+      location.href = u.href; // 分享页没有沙箱外的新窗口权限，直接跳转
+      return true;
+    },
+    toast: ({ message }) => { toast(message); return true; },
+    vibrate: ({ ms }) => { try { return navigator.vibrate?.(ms || 40) ?? false; } catch { return false; } },
+    fetch: () => { throw new Error(NEED_APP); },
+    location: () => new Promise((resolve, reject) => {
+      if (!window.isSecureContext || !navigator.geolocation) return reject(new Error(NEED_APP));
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
+        (err) => reject(new Error(err.message || '定位失败')),
+        { timeout: 10000 },
+      );
+    }),
+    close: () => { history.length > 1 ? history.back() : toast('已经是第一页了'); return true; },
+  };
+  window.addEventListener('message', async (e) => {
+    const d = e.data;
+    const frame = $('#frame');
+    if (e.source !== frame.contentWindow || !d || !d.__pb || !d.method) return;
+    const post = (msg) => frame.contentWindow?.postMessage({ __pb: 1, ...msg }, '*');
+    try {
+      const fn = handlers[d.method];
+      if (!fn) throw new Error(`不支持的能力：${d.method}`);
+      post({ id: d.id, result: await fn(d.params || {}) });
+    } catch (err) {
+      post({ id: d.id, error: err.message || String(err) });
+    }
+  });
+
+  // ---------- 加载 ----------
+  async function load() {
+    let r;
+    try {
+      const resp = await fetch(`/api/share/${encodeURIComponent(id)}`);
+      r = await resp.json();
+      if (!resp.ok) throw new Error(r.error || '加载失败');
+    } catch (err) {
+      $('#name').textContent = '分享已失效';
+      showState('🫥', err.message);
+      return;
+    }
+    info = r;
+    $('#icon').textContent = r.icon;
+    $('#name').textContent = r.name;
+    document.title = `${r.icon} ${r.name}`;
+    $('#stats').textContent = `${r.stats.views} 次使用 · ${r.stats.favorites} 人收藏`;
+    $('#frame').srcdoc = buildDoc(r.html);
+    $('#frame').hidden = false;
+    $('#state').hidden = true;
+    $('#bar').hidden = false;
+  }
+
+  // ---------- 收藏：唤起 App；没装或在微信里给出办法 ----------
+  $('#fav').addEventListener('click', () => {
+    if (isWechat) { $('#wx').hidden = false; return; }
+    $('#get').hidden = false;
+  });
+  $('#wx').addEventListener('click', () => { $('#wx').hidden = true; });
+  $('#get-open').addEventListener('click', () => {
+    const start = Date.now();
+    location.href = `zhanghe://share/${id}`;
+    setTimeout(() => {
+      if (!document.hidden && Date.now() - start < 2500) toast('没有打开掌盒？可能还没安装，可以先下载');
+    }, 1800);
+  });
+  $('#get-web').href = `/#share/${id}`;
+  fetch('/api/app/latest').then((r) => r.json()).then((a) => { if (a.url) $('#get-download').href = a.url; else $('#get-download').hidden = true; }).catch(() => { $('#get-download').hidden = true; });
+
+  // ---------- 举报 ----------
+  const REASONS = ['违法违规', '色情低俗', '诈骗 / 钓鱼', '侵权', '恶意代码', '其他'];
+  for (const r of REASONS) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'radio'; input.name = 'reason'; input.value = r;
+    label.append(input, r);
+    $('#reasons').append(label);
+  }
+  $('#more').addEventListener('click', () => { $('#menu').hidden = false; });
+  $('#open-report').addEventListener('click', () => { $('#menu').hidden = true; $('#report').hidden = false; });
+  $('#report-send').addEventListener('click', async () => {
+    const reason = document.querySelector('input[name=reason]:checked')?.value;
+    if (!reason) return toast('请选择举报原因');
+    $('#report-send').disabled = true;
+    try {
+      const resp = await fetch(`/api/share/${encodeURIComponent(id)}/report`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason, detail: $('#report-detail').value }) });
+      const r = await resp.json();
+      if (!resp.ok) throw new Error(r.error || '提交失败');
+      $('#report').hidden = true;
+      toast('已收到举报，我们会尽快核实处理');
+    } catch (err) { toast(err.message); }
+    finally { $('#report-send').disabled = false; }
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>
