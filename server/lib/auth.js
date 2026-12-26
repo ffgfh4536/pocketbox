@@ -140,9 +140,10 @@ export async function requestCode(phoneInput, ip) {
   ipLimit('send', ip, CODE_PER_IP_HOUR);
 
   const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
-  await sendCode(phone, code);
+  // 先记账再发：同时来的几个请求只有第一个能发出去
   codes.set(phone, { hash: sha256(`${phone}:${code}`), exp: now + CODE_TTL, tries: 0, sentAt: now });
   phoneDaily.set(phone, { day, count: count + 1 });
+  try { await sendCode(phone, code); } catch (e) { codes.delete(phone); throw e; }
 }
 
 // 验证成功返回用户（新手机号自动注册），失败抛错

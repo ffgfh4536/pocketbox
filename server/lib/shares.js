@@ -73,8 +73,10 @@ export async function publish(ownerUid, ownerStore, appId) {
   const reuse = prev && prev.ownerUid === ownerUid && prev.appId === appId && prev.status !== 'banned';
   const id = reuse ? prev.id : newId();
   const now = Date.now();
-  const status = result.level === 'review' || REVIEW_MODE === 'manual' ? 'pending' : 'approved';
-  const review = JSON.stringify({ level: result.level, reasons: result.reasons, provider: result.provider, at: now, by: status === 'approved' ? 'auto' : null });
+  // 被举报下线、驳回或永久下架过的，作者重新分享也要管理员通过，不能自动上线
+  const hold = !!prev?.review?.hold;
+  const status = hold || result.level === 'review' || REVIEW_MODE === 'manual' ? 'pending' : 'approved';
+  const review = JSON.stringify({ level: result.level, reasons: result.reasons, provider: result.provider, at: now, by: status === 'approved' ? 'auto' : null, ...(hold ? { hold } : {}) });
   if (reuse) {
     await q('UPDATE shares SET version = ?, name = ?, icon = ?, description = ?, html = ?, status = ?, review = ?, updated_at = ? WHERE id = ?',
       [app.meta.version, app.meta.name, app.meta.icon, app.meta.description || '', app.html, status, review, now, id]);
@@ -143,7 +145,7 @@ export async function report(id, { reason, detail, reporter }) {
     [`rp_${crypto.randomBytes(5).toString('hex')}`, id, reason, String(detail || '').slice(0, 300), reporter, Date.now()]);
   const { n } = await one("SELECT COUNT(DISTINCT reporter) AS n FROM reports WHERE share_id = ? AND status = 'open'", [id]);
   if (isLive(s) && n >= AUTO_HIDE_REPORTS) {
-    const review = { ...(s.review || {}), reasons: [...(s.review?.reasons || []), `被 ${n} 人举报，自动下线待复核`], by: null };
+    const review = { ...(s.review || {}), reasons: [...(s.review?.reasons || []), `被 ${n} 人举报，自动下线待复核`], by: null, hold: true };
     await q("UPDATE shares SET status = 'pending', review = ? WHERE id = ?", [JSON.stringify(review), id]);
   }
   return { ok: true };
@@ -169,7 +171,7 @@ export async function moderate(id, action, reason, ownerStoreOf) {
   if (!s) throw new Error('分享不存在');
   const status = { approve: 'approved', reject: 'rejected', ban: 'banned' }[action];
   if (!status) throw new Error('未知操作');
-  const review = { ...(s.review || {}), by: 'admin', at: Date.now(), note: reason || '' };
+  const review = { ...(s.review || {}), by: 'admin', at: Date.now(), note: reason || '', hold: status !== 'approved' };
   await q('UPDATE shares SET status = ?, review = ?, updated_at = ? WHERE id = ?', [status, JSON.stringify(review), Date.now(), id]);
   try {
     await ownerStoreOf(s.ownerUid).setShare(s.appId, { reviewStatus: { approved: 'approved', rejected: 'rejected', banned: 'rejected' }[status], ...(status === 'approved' ? {} : { visibility: 'private' }) });

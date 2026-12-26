@@ -158,6 +158,11 @@ try {
   check('下架后作者看到原因', (await api('/api/apps/counter/share', { session: admin.session })).data.share?.review?.note === '测试下架');
   const reshare = await api('/api/apps/counter/share', { method: 'POST', session: admin.session, body: {} });
   check('被下架后重新分享换新链接', reshare.status === 200 && reshare.data.share.id !== sid);
+  check('下架过的重新分享要管理员通过，不能自动上线', reshare.data.share.status === 'pending' && (await api(`/api/share/${reshare.data.share.id}`)).status === 404);
+  await api('/api/apps/counter/share', { method: 'DELETE', session: admin.session });
+  check('先撤回再分享也绕不过', (await api('/api/apps/counter/share', { method: 'POST', session: admin.session, body: {} })).data.share.status === 'pending');
+  await api(`/api/admin/shares/${reshare.data.share.id}`, { method: 'POST', session: admin.session, body: { action: 'approve' } });
+  check('管理员通过后恢复正常，再更新自动上线', (await api('/api/apps/counter/share', { method: 'POST', session: admin.session, body: {} })).data.share.status === 'approved');
   check('收藏者的副本不受作者下架影响', (await api(`/api/apps/${fk.data.appId}`, { session: u1.session })).status === 200);
 
   // ---- 撤回 / 删除 ----

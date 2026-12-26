@@ -75,6 +75,8 @@ try {
   await api('/api/auth/code', { method: 'POST', body: { phone: A } });
   check('验证码已生成（测试模式写在日志里）', /^\d{6}$/.test(codes[A] || ''));
   check('60 秒内重复获取被限制', (await api('/api/auth/code', { method: 'POST', body: { phone: A } })).status === 429);
+  const burst = await Promise.all(Array.from({ length: 5 }, () => api('/api/auth/code', { method: 'POST', body: { phone: '13900000099' } })));
+  check('同时请求 5 次验证码只发一次', burst.filter((r) => r.status === 200).length === 1, burst.map((r) => r.status).join());
   const noAgree = await api('/api/auth/login', { method: 'POST', body: { phone: A, code: codes[A], agreed: false } });
   check('新用户未勾选协议不能注册', noAgree.status === 400 && noAgree.data.error.includes('协议'));
   const wrong = await api('/api/auth/login', { method: 'POST', body: { phone: A, code: codes[A] === '000000' ? '111111' : '000000', agreed: true } });
@@ -119,6 +121,11 @@ try {
   check('B 看不到 A 的应用', !appsB.includes('secret-diary'));
   check('B 用会话读不到 A 的应用', (await api('/api/apps/secret-diary', { session: userB.session })).status === 404);
   check('B 读不到 A 的应用数据', JSON.stringify((await api('/api/kv/secret-diary', { session: userB.session })).data) === '{}');
+  check('不存在的小应用不能存数据', (await api('/api/kv/no-such-app', { method: 'POST', session: userB.session, body: { key: 'k', value: 1 } })).status === 400);
+  await testDb.query('RENAME TABLE layouts TO layouts_x');
+  const dbErr = await api('/api/layout', { session: userB.session });
+  await testDb.query('RENAME TABLE layouts_x TO layouts');
+  check('数据库出错时不把细节返回给客户端', dbErr.status === 500 && !/layouts|table/i.test(JSON.stringify(dbErr.data)), JSON.stringify(dbErr));
   check('B 收不到 A 的通知', (await api('/api/inbox', { session: userB.session })).data.length === 0);
   const mb = await mcp(userB.key);
   check('B 的 Agent 读不到 A 的应用', (await mb.call('get_app', { id: 'secret-diary' })).error);

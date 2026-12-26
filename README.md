@@ -65,7 +65,7 @@
 把 `server/helper/config.example.json` 复制成同目录的 `config.json`，填服务地址和 MCP 密钥，然后运行 `node server/helper/helper.js`。
 
 - 开机自启：`powershell -ExecutionPolicy Bypass -File server\helper\install.ps1`，加 `-Uninstall` 卸载。
-- 电脑 Claude：把 `claude.enabled` 改成 `true`，本机要装好并登录 Claude Code；把 `server/samples/pc-claude.html` 发布成小应用；再运行 `node server/helper/helper.js --pair` 拿配对码在手机上配对。**配对后，手机上的操作等于你在电脑上用 Claude Code，配对码不要给别人。**
+- 电脑 Claude：把 `claude.enabled` 改成 `true`，本机要装好并登录 Claude Code，重新运行电脑助手后手机上会自动出现「电脑 Claude」；再运行 `node server/helper/helper.js --pair` 拿配对码在手机上配对。**配对后，手机上的操作等于你在电脑上用 Claude Code，配对码不要给别人。**
 
 ## 打安卓包
 

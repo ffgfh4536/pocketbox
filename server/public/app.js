@@ -468,14 +468,15 @@
 
   // ---------- 小应用运行器 ----------
   // 注入到小应用里的桥接脚本。iframe 没有 allow-same-origin，小应用拿不到容器的口令和其他小应用的数据。
-  function bridge(info) {
+  // run 是这一次打开的编号：容器只认当前这次打开发来的消息，切换小应用时旧页面冒用不了新页面的身份
+  function bridge(info, run) {
     let seq = 0;
     const pending = new Map();
     const listeners = {};
     const call = (method, params) => new Promise((resolve, reject) => {
       const id = ++seq;
       pending.set(id, { resolve, reject });
-      parent.postMessage({ __pb: 1, id, method, params }, '*');
+      parent.postMessage({ __pb: 1, run, id, method, params }, '*');
     });
     addEventListener('message', (e) => {
       const d = e.data;
@@ -486,6 +487,7 @@
       pending.delete(d.id);
       d.error ? p.reject(new Error(d.error)) : p.resolve(d.result);
     });
+    parent.postMessage({ __pb: 1, run, method: 'ready' }, '*');
     // App 里由容器调原生相机 / 相册；网页里用文件选择框
     const pickImage = (opts = {}) => (info.native ? call('pickImage', opts) : pickImageWeb(opts));
     const pickImages = (opts = {}) => (info.native ? call('pickImages', opts) : pickImagesWeb(opts));
@@ -610,9 +612,9 @@
     });
   }
 
-  function buildDoc(html, meta) {
+  function buildDoc(html, meta, run) {
     const info = { id: meta.id, name: meta.name, version: meta.version, native: isNative() };
-    const inject = `<script>(${bridge.toString()})(${JSON.stringify(info).replace(/</g, '\\u003c')});<\/script>`;
+    const inject = `<script>(${bridge.toString()})(${JSON.stringify(info).replace(/</g, '\\u003c')}, ${JSON.stringify(run)});<\/script>`;
     const viewport = /<meta[^>]+name=["']?viewport/i.test(html) ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">';
     if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + viewport + inject);
     return `<!doctype html><html><head><meta charset="utf-8">${viewport}${inject}</head><body>${html}</body></html>`;
@@ -621,12 +623,16 @@
   async function openApp(id) {
     const app = await api(`/api/apps/${id}`).catch((e) => { toast(e.message); return null; });
     if (!app) return;
+    const kv = await api(`/api/kv/${id}`).catch(() => ({}));
+    // 从这里到换页面之间不能有 await：身份、数据和页面要一起换
     state.current = app.meta;
+    state.run = crypto.getRandomValues(new Uint32Array(4)).join('-');
+    state.ready = false;
     state.navDepth = 0;
-    state.kv = await api(`/api/kv/${id}`).catch(() => ({}));
+    state.kv = kv;
     $('#run-icon').textContent = app.meta.icon;
     $('#run-name').textContent = app.meta.name;
-    $('#frame').srcdoc = buildDoc(app.html, app.meta);
+    $('#frame').srcdoc = buildDoc(app.html, app.meta, state.run);
     $('#runner').hidden = false;
     document.body.style.overflow = 'hidden';
     if (location.hash !== `#app/${id}`) history.pushState({ app: id }, '', `#app/${id}`);
@@ -636,6 +642,8 @@
     if (!state.current) return;
     ttsStop();
     state.current = null;
+    state.run = null;
+    state.ready = false;
     $('#runner').hidden = true;
     $('#frame').srcdoc = '';
     document.body.style.overflow = '';
@@ -653,7 +661,8 @@
     }
   });
 
-  const post = (msg) => $('#frame').contentWindow?.postMessage({ __pb: 1, ...msg }, '*');
+  // 新页面报到（ready）之前不发：那时框里可能还是上一个小应用
+  const post = (msg) => { if (state.ready) $('#frame').contentWindow?.postMessage({ __pb: 1, ...msg }, '*'); };
 
   // ---------- 原生能力（Capacitor 外壳里才有） ----------
   function isNative() { return !!window.Capacitor?.isNativePlatform?.(); }
@@ -1033,15 +1042,18 @@
 
   window.addEventListener('message', async (e) => {
     const d = e.data;
-    if (!state.current || e.source !== $('#frame').contentWindow || !d || !d.__pb || !d.method) return;
+    if (!state.current || e.source !== $('#frame').contentWindow || !d || !d.__pb || !d.method || d.run !== state.run) return;
+    if (d.method === 'ready') { state.ready = true; return; }
+    // 等结果期间换了小应用，结果就不能再发，否则会发到别的小应用手里
+    const reply = (msg) => { if (d.run === state.run) post({ id: d.id, ...msg }); };
     // 小应用 id 由容器决定，小应用无法冒充别的小应用读写数据
     const appId = state.current.id;
     const fn = handlers[d.method];
     try {
       if (!fn) throw new Error(`不支持的能力：${d.method}`);
-      post({ id: d.id, result: await fn(d.params || {}, appId) });
+      reply({ result: await fn(d.params || {}, appId) });
     } catch (err) {
-      post({ id: d.id, error: err.message || String(err) });
+      reply({ error: err.message || String(err) });
     }
   });
 
@@ -1070,7 +1082,10 @@
     es.addEventListener('data', async (e) => {
       const { id, key } = JSON.parse(e.data);
       if (state.current?.id !== id) return;
-      state.kv = await api(`/api/kv/${id}`).catch(() => state.kv);
+      const run = state.run;
+      const kv = await api(`/api/kv/${id}`).catch(() => null);
+      if (state.run !== run) return;
+      if (kv) state.kv = kv;
       post({ event: 'data', payload: { key } });
     });
     es.addEventListener('widget', () => syncWidgets());
@@ -1084,8 +1099,10 @@
     for (const ev of ['pc', 'pc-status']) {
       es.addEventListener(ev, async (e) => {
         if (state.current?.id !== PC_APP) return;
-        const payload = JSON.parse(e.data);
-        post({ event: ev, payload: ev === 'pc' ? await pcOpen(payload) : payload });
+        const run = state.run;
+        const data = JSON.parse(e.data);
+        const payload = ev === 'pc' ? await pcOpen(data) : data;
+        if (state.run === run) post({ event: ev, payload });
       });
     }
     es.addEventListener('notify', (e) => {

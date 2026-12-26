@@ -168,6 +168,8 @@ export function forUser(uid, limits = DEFAULT_LIMITS) {
       assertId(id);
       if (typeof key !== 'string' || !key) throw new Error('key 不能为空');
       return tx(async (c) => {
+        // 小应用不存在就不给存，否则换着 id 写能绕过套餐的空间上限
+        if (!(await c.one('SELECT 1 AS x FROM apps WHERE uid = ? AND id = ?', [uid, id]))) throw new Error('小应用不存在');
         const r = await c.one('SELECT data FROM app_kv WHERE uid = ? AND app_id = ? FOR UPDATE', [uid, id]);
         let data = {};
         try { data = r ? JSON.parse(r.data) : {}; } catch { /* 坏数据当空 */ }

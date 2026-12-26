@@ -551,6 +551,11 @@ await agent.recoverAfterRestart();
 
 const httpServer = http.createServer((req, res) => {
   route(req, res).catch((err) => {
+    // 数据库报错里有表名、语句，只写日志，不返回给客户端
+    if (err.sqlState || err.sql || /^(ER_|ECONN|PROTOCOL_)/.test(err.code || '')) {
+      console.error(`[数据库] ${req.method} ${req.url.split('?')[0]} ${err.code} ${err.message}`);
+      err = Object.assign(new Error('服务器出了点问题，请稍后再试'), { status: 500 });
+    }
     const status = err instanceof auth.AuthError || Number.isInteger(err.status) ? err.status : 400;
     if (!res.headersSent) send(res, status, { error: err.message });
     else res.end();
