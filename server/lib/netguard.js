@@ -29,18 +29,20 @@ function lookup(host, opts, cb) {
 
 const agent = new Agent({ connect: { lookup } });
 
+// 和 fetch 用法一样，但只连得上公网
+export async function guardedFetch(target, opts = {}) {
+  // 直接写 IP 的地址不经过 lookup，先查一遍
+  const host = new URL(target).hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(host) && !isPublicIp(host)) throw denied();
+  try { return await fetch(target, { ...opts, dispatcher: agent }); } catch (e) { throw e.cause?.message ? new Error(e.cause.message) : e; }
+}
+
 // 返回 { status, ok, contentType, body, bytes }；不跟随跳转，响应超过 maxBytes 就中断
 export async function publicFetch(target, { method = 'GET', headers = {}, body, timeout = 15000, maxBytes = 2 * 1024 * 1024 } = {}) {
-  // 直接写 IP 的地址不经过 lookup，先查一遍
-  const host = target.hostname.replace(/^\[|\]$/g, '');
-  if (net.isIP(host) && !isPublicIp(host)) throw denied();
-  let resp;
-  try {
-    resp = await fetch(target, {
-      method, headers, body: body == null ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
-      redirect: 'error', signal: AbortSignal.timeout(timeout), dispatcher: agent,
-    });
-  } catch (e) { throw e.cause?.message ? new Error(e.cause.message) : e; }
+  const resp = await guardedFetch(target, {
+    method, headers, body: body == null ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+    redirect: 'error', signal: AbortSignal.timeout(timeout),
+  });
   const chunks = [];
   let bytes = 0;
   for await (const c of resp.body || []) {
