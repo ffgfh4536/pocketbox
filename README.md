@@ -39,6 +39,24 @@
 
 ## 跑起来
 
+### 用 Docker（推荐）
+
+装好 [Docker](https://docs.docker.com/get-started/get-docker/)，在仓库目录运行：
+
+```bash
+docker compose up -d
+```
+
+浏览器打开 `http://localhost:3700`，用手机号登录。没配短信时，用 `docker compose logs pocketbox` 看验证码。数据库已经包含在内，不用另装。
+
+- 改配置：把 `pocketbox.env.example` 复制成 `pocketbox.env`，填好后再运行一次 `docker compose up -d`。数据库地址和端口以 `docker-compose.yml` 为准。
+- 更新：`git pull` 后运行 `docker compose up -d --build`。
+- 管理命令：`docker compose exec pocketbox node scripts/admin.js users`。
+- 停止用 `docker compose down`，数据会保留。**加上 `-v` 会把数据全部删掉。**
+- Docker 开放的端口可能绕过服务器自带的防火墙。放在公网机器上时，先在云平台的安全组里限制 3700 端口，配好 HTTPS 再开放。
+
+### 不用 Docker
+
 需要 Node.js 22 以上、MySQL 8。
 
 1. 建数据库和账号（表会在启动时自动建好）：
@@ -114,7 +132,7 @@ cd server
 PB_TEST_DB_URL=mysql://用户:密码@127.0.0.1:3306/ npm test
 ```
 
-账号要有建库、删库权限。每次测试新建 `pbtest_` 开头的临时库，测完删掉。
+账号要有建库、删库权限。每次测试新建 `pbtest_` 开头的临时库，测完删掉。推送到 GitHub 后会自动跑同样的测试，外加从零启动 Docker 的测试。
 
 ## 协议
 
