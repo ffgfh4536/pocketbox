@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes(`--${f}`);
@@ -70,13 +71,30 @@ const ps = (script, env = {}) => execFileSync('powershell.exe', ['-NoProfile', '
 const RUN_JS = path.join(SERVER, 'scripts', 'run.js');
 // 快捷方式在非中文的 Windows 上存不了中文，所以路径里字母数字以外的字符都写成 \u638c 这样，运行时再还原
 const psPath = (t) => `([regex]::Unescape('${t.replace(/[^A-Za-z0-9 ._:-]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}'))`;
-const winArgs = `-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& ${psPath(process.execPath)} ${psPath(RUN_JS)}"`;
+// 开机自启要用一个不会消失的 node：Agent 自带的、版本管理工具装的，升级后旧路径可能就没了
+let nodePath = '';
+function stableNode() {
+  if (nodePath) return nodePath;
+  const fixed = WIN ? [path.join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs', 'node.exe')] : ['/opt/homebrew/bin/node', '/usr/local/bin/node', '/usr/bin/node'];
+  const version = (file) => { try { return execFileSync(file, ['-p', 'process.versions.node'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000, windowsHide: true }).trim(); } catch { return ''; } };
+  const usable = (file) => { const [a, b] = fs.existsSync(file) ? version(file).split('.').map(Number) : []; return a > 22 || (a === 22 && b >= 13); };
+  nodePath = (!process.env.PB_NO_SYSTEM_NODE && fixed.find(usable)) || ''; // 这个开关只给测试用
+  if (nodePath) return nodePath;
+  // 系统里没有合适的，就在数据目录里留一份
+  const own = path.join(DATA, WIN ? 'node.exe' : 'node');
+  if (!usable(own)) {
+    try { fs.copyFileSync(process.execPath, own); fs.chmodSync(own, 0o755); } catch { /* 下面会检查 */ }
+  }
+  nodePath = usable(own) ? own : process.execPath;
+  return nodePath;
+}
+const winArgs = () => `-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& ${psPath(stableNode())} ${psPath(RUN_JS)}"`;
 function startService() {
   if (WIN) {
     // 交给系统的 WMI 去启动，这样 Agent 关掉自己的终端时不会把服务一起带走
-    ps('$s = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "powershell.exe " + $env:PB_ARGS; ProcessStartupInformation = $s }; if ($r.ReturnValue -ne 0) { throw "启动失败 $($r.ReturnValue)" }', { PB_ARGS: winArgs });
+    ps('$s = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "powershell.exe " + $env:PB_ARGS; ProcessStartupInformation = $s }; if ($r.ReturnValue -ne 0) { throw "启动失败 $($r.ReturnValue)" }', { PB_ARGS: winArgs() });
   } else {
-    spawn(process.execPath, [RUN_JS], { detached: true, stdio: 'ignore' }).unref();
+    spawn(stableNode(), [RUN_JS], { detached: true, stdio: 'ignore' }).unref();
   }
 }
 
@@ -90,7 +108,7 @@ function autostart(on) {
     const lnk = "$lnk = Join-Path ([Environment]::GetFolderPath('Startup', 'Create')) 'PocketBox.lnk'; ";
     ps(on
       ? `${lnk}$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk); $s.TargetPath = (Get-Command powershell.exe).Source; $s.Arguments = $env:PB_ARGS; $s.WindowStyle = 7; $s.Save(); if ((New-Object -ComObject WScript.Shell).CreateShortcut($lnk).Arguments -ne $env:PB_ARGS) { Remove-Item $lnk; throw 'shortcut mismatch' }`
-      : `${lnk}if (Test-Path $lnk) { Remove-Item $lnk }`, { PB_ARGS: winArgs });
+      : `${lnk}if (Test-Path $lnk) { Remove-Item $lnk }`, { PB_ARGS: on ? winArgs() : '' });
   } else if (process.platform === 'darwin') {
     if (!on) return fs.rmSync(MAC_PLIST, { force: true });
     fs.mkdirSync(path.dirname(MAC_PLIST), { recursive: true });
@@ -98,14 +116,14 @@ function autostart(on) {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>com.pocketbox.server</string>
-<key>ProgramArguments</key><array><string>${xml(process.execPath)}</string><string>${xml(RUN_JS)}</string></array>
+<key>ProgramArguments</key><array><string>${xml(stableNode())}</string><string>${xml(RUN_JS)}</string></array>
 <key>RunAtLoad</key><true/>
 </dict></plist>
 `);
   } else if (on) {
     fs.mkdirSync(path.dirname(UNIT), { recursive: true });
     const uq = (t) => `"${t.replace(/[\\"]/g, '\\$&').replace(/%/g, '%%').replace(/\$/g, '$$$$')}"`;
-    fs.writeFileSync(UNIT, `[Unit]\nDescription=PocketBox\n\n[Service]\nExecStart=${uq(process.execPath)} ${uq(RUN_JS)}\n\n[Install]\nWantedBy=default.target\n`);
+    fs.writeFileSync(UNIT, `[Unit]\nDescription=PocketBox\n\n[Service]\nExecStart=${uq(stableNode())} ${uq(RUN_JS)}\n\n[Install]\nWantedBy=default.target\n`);
     execFileSync('systemctl', ['--user', 'enable', 'pocketbox.service'], { stdio: 'ignore' });
   } else if (fs.existsSync(UNIT)) {
     try { execFileSync('systemctl', ['--user', 'disable', 'pocketbox.service'], { stdio: 'ignore' }); } catch { /* 没启用过 */ }
@@ -132,7 +150,7 @@ async function installDeps() {
     const args = ['ci', '--omit=dev', '--no-audit', '--no-fund', '--ignore-scripts', '--no-update-notifier', ...extra];
     return runNpm(args, ['ignore', 'ignore', 'inherit']);
   };
-  say('正在下载依赖，大约一分钟…');
+  say('正在下载依赖，一般一两分钟…');
   // 用户自己设过下载源的，就用他设的
   let own = NPM;
   try { own = runNpm(['config', 'get', 'registry'], ['ignore', 'pipe', 'ignore']).trim().replace(/\/$/, ''); } catch { /* 当作没设过 */ }
@@ -173,7 +191,7 @@ function setupWorkBuddy(port, key) {
   const bridge = path.join(SERVER, 'scripts', 'stdio-bridge.js');
   const cur = conf.mcpServers?.pocketbox;
   if (cur && !cur.args?.includes(bridge)) return say('! WorkBuddy 里已经接了另一个掌盒，没有改动它。要换成这一个，请先在 WorkBuddy 里删掉 pocketbox 再运行本命令');
-  const next = { command: process.execPath, args: [bridge], env: { PB_URL: `http://localhost:${port}`, PB_KEY: key } };
+  const next = { command: stableNode(), args: [bridge], env: { PB_URL: `http://localhost:${port}`, PB_KEY: key } };
   if (JSON.stringify(cur) !== JSON.stringify(next)) {
     if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.pocketbox-bak`);
     fs.writeFileSync(file, JSON.stringify({ ...conf, mcpServers: { ...conf.mcpServers, pocketbox: next } }, null, 2), { mode: 0o600 });
@@ -189,7 +207,7 @@ function setupHelper(port, key) {
   const old = fs.existsSync(cfg) ? JSON.parse(fs.readFileSync(cfg, 'utf8').replace(/^\uFEFF/, '')) : null;
   const other = helperLink();
   if (other && !other.includes(path.join(SERVER, 'helper'))) return say('! 这台电脑已经装过另一个掌盒的电脑助手，没有改动它');
-  fs.writeFileSync(cfg, JSON.stringify({ agent: 'workbuddy', ...old, url: `http://localhost:${port}`, key, node: process.execPath }, null, 2), { mode: 0o600 });
+  fs.writeFileSync(cfg, JSON.stringify({ agent: 'workbuddy', ...old, url: `http://localhost:${port}`, key, node: stableNode() }, null, 2), { mode: 0o600 });
   if (!other) execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HELPER_PS1], { stdio: 'ignore', windowsHide: true });
   say('✓ 电脑助手已启动：在手机上点「对 Agent 说」，这台电脑上的 WorkBuddy 会自动开工');
 }
@@ -227,7 +245,8 @@ ${field('服务器名称', '掌盒')}${field('传输类型', 'HTTP')}${field('�
 function openPage() {
   if (has('no-open')) return;
   try {
-    if (WIN) ps('Start-Process -FilePath $env:PB_PAGE', { PB_PAGE: PAGE });
+    // 用打开网页的默认浏览器，不走 .html 的文件关联：关联乱了的电脑会弹「你要如何打开这个文件」
+    if (WIN) ps("$exe = ''; try { $id = (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\http\\UserChoice').ProgId; $cmd = (Get-ItemProperty -LiteralPath \"Registry::HKEY_CLASSES_ROOT\\$id\\shell\\open\\command\").'(default)'; if ($cmd -match '^\"([^\"]+\\.exe)\"') { $exe = $Matches[1] } } catch {}; if ($exe -and (Test-Path -LiteralPath $exe)) { Start-Process -FilePath $exe -ArgumentList $env:PB_URI } else { Start-Process -FilePath $env:PB_PAGE }", { PB_PAGE: PAGE, PB_URI: pathToFileURL(PAGE).href });
     else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [PAGE], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
   } catch { /* 打不开就让用户自己点 */ }
 }

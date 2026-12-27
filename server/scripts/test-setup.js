@@ -23,6 +23,8 @@ fs.writeFileSync(wbFile, JSON.stringify({ mcpServers: { other: { command: 'x' } 
 // 从别的目录运行，环境里不带数据库配置
 const env = { ...process.env, HOME: home, USERPROFILE: home };
 delete env.PB_DB_URL;
+// 当作系统里没装 Node，只有 Agent 自带的那份
+env.PB_NO_SYSTEM_NODE = '1';
 const auto = process.env.CI ? [] : ['--no-autostart'];
 function setup(...args) {
   const r = spawnSync(process.execPath, [path.join(repo, 'server/scripts/setup.js'), ...args], { cwd: tmp, env, encoding: 'utf8', timeout: 240000 });
@@ -66,6 +68,7 @@ try {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
   const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js');
   const conf = wb().pocketbox;
+  check('系统没有 Node 时，在掌盒里留一份固定的', conf.command === path.join(repo, 'server/data', process.platform === 'win32' ? 'node.exe' : 'node') && fs.existsSync(conf.command), conf.command);
   const client = new Client({ name: 'test', version: '0' });
   await client.connect(new StdioClientTransport({ ...conf, env: { ...process.env, ...conf.env } }));
   const pub = await client.callTool({ name: 'publish_app', arguments: { id: 'setup-test', name: '测试', html: '<h1>你好</h1>' } });

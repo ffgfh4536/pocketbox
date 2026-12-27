@@ -11,7 +11,7 @@
    git clone --depth 1 https://github.com/ffgfh4536/pocketbox.git
    ```
 
-   没有 git，或者克隆超过一分钟没反应（国内连 GitHub 时好时坏），就停掉它，改下 https://github.com/ffgfh4536/pocketbox/archive/refs/heads/main.zip（约 1 MB），解压后把里面的 `pocketbox-main` 改名放到上面的位置。目标文件夹已经存在时先看里面是什么，不要直接覆盖或删除。
+   没有 git，或者克隆超过一分钟没反应或报连接错误（国内连 GitHub 时好时坏），就停掉它，改下 https://codeload.github.com/ffgfh4536/pocketbox/zip/refs/heads/main（zip 压缩包，约 1 MB），解压后把里面的 `pocketbox-main` 改名放到上面的位置。目标文件夹已经存在时先看里面是什么，不要直接覆盖或删除。
 3. 在仓库目录运行安装脚本：
 
    ```bash
@@ -41,7 +41,7 @@
 
 ## 注意
 
-- 不要把 `pocketbox.env`、`server/data/` 里的内容和 MCP 密钥发到对话里或传到网上。
+- 不要把 `pocketbox.env`、`server/data/` 里的内容和 MCP 密钥发到对话里或传到网上，也不要去读 `~/.workbuddy/mcp.json`，里面有密钥，脚本会自己处理。
 - 不要替用户把 3700 端口开放到公网。用户想在外面用，看[使用说明](docs/使用说明.md#在外面也能用)。
 - 出错先看 `server/data/server.log`。
 
