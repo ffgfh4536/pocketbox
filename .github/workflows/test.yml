@@ -6,6 +6,28 @@ on:
 permissions:
   contents: read
 jobs:
+  # 一键安装：三种系统都从零装一遍，再用内置数据库跑全部测试
+  setup:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ["22.13.0", "24"]
+        exclude:
+          - { os: macos-latest, node: "22.13.0" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+        working-directory: server
+      - run: node scripts/test-setup.js
+        working-directory: server
+      - run: npm run test:lite
+        working-directory: server
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 10

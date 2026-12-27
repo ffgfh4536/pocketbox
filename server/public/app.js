@@ -1542,8 +1542,20 @@
 
   // ---------- 首次启动隐私同意：同意之前不发任何请求 ----------
   const CONSENT_VERSION = '1';
-  function boot() {
+  // 安装时给的一次性登录链接：/#login/<令牌>。先从地址栏去掉，再拿去换登录状态
+  async function loginByLink() {
+    const m = /^#login\/([\w-]{43})$/.exec(location.hash);
+    if (!m) return;
+    history.replaceState(null, '', location.pathname);
+    try {
+      const r = await api('/api/auth/link', { method: 'POST', body: { token: m[1] } });
+      state.token = r.token;
+      store.set('pb.session', r.token);
+    } catch (e) { if (!state.token) showErr(e.message); }
+  }
+  async function boot() {
     $('#consent').hidden = true;
+    await loginByLink();
     if (state.token) start(); else $('#login').hidden = false;
     // 有新安装包就提示安装；没有的话再看界面有没有热更新
     checkUpdate().then(() => { if (!pendingUpdate) checkUiUpdate(); });

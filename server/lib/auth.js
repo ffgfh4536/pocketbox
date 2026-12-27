@@ -32,7 +32,9 @@ export function normalizePhone(input) {
   if (!/^1[3-9]\d{9}$/.test(p)) throw new AuthError('请输入正确的 11 位手机号');
   return p;
 }
-export const maskPhone = (p) => `${p.slice(0, 3)}****${p.slice(-4)}`;
+// 安装脚本建的“本机主人”账号：不是真实手机号，收不了验证码，只能用一次性链接登录
+export const OWNER_PHONE = '10000000000';
+export const maskPhone = (p) => (p === OWNER_PHONE ? '本机主人' : `${p.slice(0, 3)}****${p.slice(-4)}`);
 
 // ---------- 用户 ----------
 const newMcpKey = () => `pbk_${crypto.randomBytes(24).toString('base64url')}`;
@@ -86,6 +88,7 @@ export function setStatus(uid, status) {
 
 export async function deleteUser(uid) {
   await q('DELETE FROM sessions WHERE uid = ?', [uid]);
+  await q('DELETE FROM login_links WHERE uid = ?', [uid]);
   await q('DELETE FROM users WHERE uid = ?', [uid]);
 }
 
@@ -111,6 +114,28 @@ export async function userFromSession(token) {
 
 export async function deleteSession(token) {
   await q('DELETE FROM sessions WHERE token_hash = ?', [sha256(String(token))]);
+}
+
+// ---------- 一次性登录链接 ----------
+const LINK_TTL = 15 * 60 * 1000;
+export async function createLoginLink(uid) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  await q('DELETE FROM login_links WHERE exp < ?', [Date.now()]);
+  await q('INSERT INTO login_links (token_hash, uid, exp) VALUES (?, ?, ?)', [sha256(token), uid, Date.now() + LINK_TTL]);
+  return token;
+}
+
+// 用一次就作废：同时来两个请求也只有删到那一行的能登录
+export async function verifyLoginLink(token, ip) {
+  ipLimit('verify', ip, VERIFY_PER_IP_HOUR);
+  const bad = new AuthError('登录链接已失效，请重新生成');
+  if (typeof token !== 'string' || !/^[\w-]{43}$/.test(token)) throw bad;
+  const hash = sha256(token);
+  const row = await one('SELECT uid FROM login_links WHERE token_hash = ? AND exp > ?', [hash, Date.now()]);
+  if (!row || !(await q('DELETE FROM login_links WHERE token_hash = ?', [hash])).affectedRows) throw bad;
+  const user = await getUser(row.uid);
+  if (!user || user.status !== 'active') throw new AuthError('该账号已停用', 403);
+  return { user, isNew: !user.lastLoginAt };
 }
 
 // ---------- 验证码 ----------

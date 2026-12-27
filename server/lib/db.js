@@ -1,13 +1,19 @@
-// 数据库连接（MySQL 8.4）。连接串来自 PB_DB_URL，如 mysql://user:pass@127.0.0.1:3306/pocketbox
+// 数据库连接。没配 PB_DB_URL 时用内置的 SQLite（见 db-sqlite.js），数据在 data/pocketbox.db；
+// 用户多时换 MySQL 8.4：PB_DB_URL=mysql://user:pass@127.0.0.1:3306/pocketbox
 // 表结构只用通用写法，以后迁到阿里云 RDS MySQL 时直接导出导入、改连接串即可。
 // 时间一律存毫秒时间戳（BIGINT），和代码里的 Date.now() 一致；JSON 数据存 LONGTEXT，由代码负责解析。
+import path from 'node:path';
 import mysql from 'mysql2/promise';
+import { openSqlite } from './db-sqlite.js';
 
 // 第一次用到时才连接：发布安装包等不碰数据库的管理命令不需要配置 PB_DB_URL
+const URL_ = process.env.PB_DB_URL || '';
+export const engine = !URL_ || URL_.startsWith('sqlite:') ? 'sqlite' : 'mysql';
+let lite = null;
+const getLite = () => (lite ||= openSqlite(URL_ ? URL_.slice('sqlite:'.length) : path.resolve(process.env.POCKETBOX_DATA || 'data', 'pocketbox.db')));
 let pool = null;
 function getPool() {
   if (pool) return pool;
-  if (!process.env.PB_DB_URL) throw new Error('缺少数据库配置 PB_DB_URL（如 mysql://user:pass@127.0.0.1:3306/pocketbox）');
   pool = mysql.createPool({
     uri: process.env.PB_DB_URL,
     connectionLimit: Number(process.env.PB_DB_POOL || 8),
@@ -21,6 +27,7 @@ function getPool() {
 
 // 查询，返回行数组（写操作返回结果对象）
 export async function q(sql, params = []) {
+  if (engine === 'sqlite') return (await getLite()).q(sql, params);
   const [rows] = await getPool().query(sql, params);
   return rows;
 }
@@ -28,6 +35,7 @@ export const one = async (sql, params) => (await q(sql, params))[0] || null;
 
 // 事务：fn 收到一个带 q / one 的连接
 export async function tx(fn) {
+  if (engine === 'sqlite') return (await getLite()).tx(fn);
   const conn = await getPool().getConnection();
   try {
     await conn.beginTransaction();
@@ -68,6 +76,12 @@ const SCHEMA = [
     uid CHAR(18) NOT NULL,
     exp BIGINT NOT NULL,
     INDEX (uid), INDEX (exp)
+  )`,
+  // 一次性登录链接（安装脚本生成，手机扫码登录用），只存令牌的 SHA-256
+  `CREATE TABLE IF NOT EXISTS login_links (
+    token_hash CHAR(64) PRIMARY KEY,
+    uid CHAR(18) NOT NULL,
+    exp BIGINT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS apps (
     uid CHAR(18) NOT NULL,
@@ -223,8 +237,14 @@ const UPGRADES = [
     'ALTER TABLE pc_turns MODIFY files LONGTEXT NULL'],
 ];
 export async function migrate() {
+  if (engine === 'sqlite') return (await getLite()).migrate(SCHEMA);
   for (const sql of SCHEMA) await q(`${sql} DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   for (const [check, upgrade] of UPGRADES) if (!(await one(check))) await q(upgrade);
 }
 
-export const close = async () => { if (pool) await pool.end(); pool = null; };
+export const close = async () => {
+  if (pool) await pool.end();
+  if (lite) await (await lite).close();
+  pool = null;
+  lite = null;
+};

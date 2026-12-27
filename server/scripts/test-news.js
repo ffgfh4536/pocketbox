@@ -56,7 +56,7 @@ try {
 } catch (e) {
   check('测试没有中断', false, e.message);
 } finally {
-  server.removeAllListeners('exit'); server.kill();
+  server.removeAllListeners('exit'); await new Promise((r) => { server.on('exit', r); server.kill(); });
   await testDb.drop();
 }
 console.log(failed ? `\n${failed} 项没通过` : '\n全部通过');

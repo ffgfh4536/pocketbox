@@ -5,8 +5,8 @@ $startup = [Environment]::GetFolderPath('Startup')
 $lnk = Join-Path $startup '掌盒电脑助手.lnk'
 if ($Uninstall) {
   Remove-Item $lnk -ErrorAction SilentlyContinue
-  Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*helper.js*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*start-helper.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+  Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains((Join-Path $PSScriptRoot 'helper.js')) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains((Join-Path $PSScriptRoot 'start-helper.ps1')) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
   '已卸载掌盒电脑助手'
   return
 }

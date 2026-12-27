@@ -21,9 +21,11 @@ const testDb = await createTestDb();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pb-pc-'));
 const LOG = path.join(tmp, 'fake-claude.log');
 // 先建一张旧版的 pc_turns（text 是 TEXT、没有 files 列），检查服务启动时原地升级
+if (!testDb.sqlite) { // 内置数据库是新加的，没有旧表
 await testDb.query(`CREATE TABLE pc_turns (id CHAR(12) PRIMARY KEY, uid CHAR(18) NOT NULL, kind VARCHAR(8) NOT NULL DEFAULT 'chat', text TEXT NOT NULL,
   reply MEDIUMTEXT NULL, steps LONGTEXT NULL, status VARCHAR(16) NOT NULL, error VARCHAR(400) NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL, INDEX (uid, created_at))`);
 await testDb.query("INSERT INTO pc_turns (id, uid, kind, text, status, created_at, updated_at) VALUES ('p_0000000000', 'u_0000000000000000', 'chat', '旧数据', 'done', 1, 1)");
+}
 const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT, POCKETBOX_DATA: path.join(tmp, 'data'), PB_DB_URL: testDb.url }, stdio: ['ignore', 'pipe', 'pipe'] });
 await new Promise((resolve) => server.stdout.on('data', (buf) => {
   const text = buf.toString();
@@ -116,9 +118,11 @@ try {
   const u = await login('13900000051');
   const other = await login('13900000052');
 
+  if (!testDb.sqlite) {
   const cols = await testDb.query("SELECT column_name AS c, data_type AS t FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'pc_turns'");
   check('旧表原地升级（加 files 列、text 放宽），旧数据还在', cols.find((x) => x.c === 'files')?.t === 'longtext' && cols.find((x) => x.c === 'text')?.t === 'mediumtext'
     && (await testDb.query("SELECT text FROM pc_turns WHERE id = 'p_0000000000'"))[0]?.text === '旧数据');
+  }
   check('没开电脑助手时显示离线', (await api('/api/pc', { session: u.session })).data.online === false);
   const t0 = await chat(u.session, '离线时发的');
   check('离线时消息排队', (await turnOf(u.session, t0)).status === 'queued');

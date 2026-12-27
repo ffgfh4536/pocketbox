@@ -2,6 +2,7 @@
 // 用法：node scripts/test-multiuser.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { createTestDb } from './test-db.js';
@@ -286,6 +287,21 @@ try {
   check('管理脚本发布界面', uiOut.includes('已发布界面 5') && uiLatest.version === 5 && uiLatest.minNative === 10 && /^[0-9a-f]{64}$/.test(uiLatest.sha256), uiOut.trim());
   check('界面包可以下载', (await fetch(uiLatest.url).then((r) => r.text())) === 'PK-fake-ui');
   check('界面版本号必须是数字', (await admin('release-ui', fakeZip, 'abc', '10')).includes('用法'));
+
+  // ---- 一次性登录链接 ----
+  {
+    const uid = (await testDb.query('SELECT uid FROM users WHERE phone = ?', [A]))[0].uid;
+    const add = async (raw, exp) => testDb.query('INSERT INTO login_links (token_hash, uid, exp) VALUES (?, ?, ?)', [crypto.createHash('sha256').update(raw).digest('hex'), uid, exp]);
+    const [good, old] = [1, 2].map(() => crypto.randomBytes(32).toString('base64url'));
+    await add(good, Date.now() + 60000);
+    await add(old, Date.now() - 1);
+    const use = (token) => api('/api/auth/link', { method: 'POST', body: { token } });
+    const both = await Promise.all([use(good), use(good)]);
+    const ok = both.filter((r) => r.status === 200);
+    check('一次性登录链接同时用两次只成功一次', ok.length === 1);
+    check('用链接登录后是对应的账号', (await api('/api/me', { session: ok[0]?.data.token })).data.phone === '138****0001');
+    check('过期、伪造的登录链接无效', (await use(old)).status === 400 && (await use('x'.repeat(43))).status === 400 && (await use(null)).status === 400);
+  }
 
   // ---- 密钥重置、退出、注销 ----
   const rot = await api('/api/me/mcp-key', { method: 'POST', body: {}, session: sA });

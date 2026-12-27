@@ -5,6 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "setup": "node scripts/setup.js",
+    "test:lite": "node scripts/test-lite.js",
     "test": "node scripts/test-netguard.js && node scripts/test-multiuser.js && node scripts/test-agent.js && node scripts/test-pay.js && node scripts/test-pc.js && node scripts/test-share.js && node scripts/test-news.js"
   },
   "license": "AGPL-3.0-only",
@@ -12,6 +14,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "mysql2": "^3.24.6",
+    "qrcode-generator": "^2.0.4",
     "undici": "^7.30.5",
     "zod": "^4.6.7"
   }

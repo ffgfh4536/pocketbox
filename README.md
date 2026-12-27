@@ -11,10 +11,27 @@
   <img src="docs/images/news.jpg" width="200" alt="每日新闻">
 </p>
 
-第一次用，请看 [使用说明](docs/使用说明.md)。
+## 安装：让你的 Agent 来装
+
+把这句话发给豆包工作（选「本地电脑」）或 WorkBuddy：
+
+```text
+帮我在这台电脑上安装掌盒，照这个说明做：https://github.com/ffgfh4536/pocketbox/blob/main/AGENTS.md
+```
+
+它装好后会打开一个二维码页面，**手机扫一下就能用**。不用装数据库，不用 Docker，也不用买服务器。用 WorkBuddy 的话，连接也会一起配好。
+
+想自己动手也只有两步（需要 [Node.js](https://nodejs.org/zh-cn/download) 22.13 以上）：
+
+```bash
+git clone --depth 1 https://github.com/ffgfh4536/pocketbox.git && cd pocketbox
+node server/scripts/setup.js --workbuddy
+```
+
+没装 WorkBuddy 就去掉 `--workbuddy`。详细用法见 [使用说明](docs/使用说明.md)。
 
 ```
-豆包工作 / WorkBuddy ──MCP（个人密钥）──▶ 掌盒服务（Node.js + MySQL）◀── 手机（安卓 App 或浏览器）
+豆包工作 / WorkBuddy ──MCP（个人密钥）──▶ 掌盒服务（你的电脑）◀── 手机（安卓 App 或浏览器）
 ```
 
 > 这是一次性公开的个人项目，不保证持续维护，也不提供公共服务器，需要自己部署。
@@ -36,11 +53,13 @@
 | `server/` | 服务端、手机界面（`public/`）、电脑助手（`helper/`）、给 Agent 用的技能（`skill/`） |
 | `app/` | 安卓外壳（Capacitor），界面来自 `server/public` |
 
-## 跑起来
+## 其他安装方式
 
-### 用 Docker（推荐）
+一键安装适合自己和家人用。要放在服务器上给更多人用，选下面的方式。
 
-装好 [Docker](https://docs.docker.com/get-started/get-docker/)，在仓库目录运行：
+### 用 Docker
+
+适合放在服务器上，自带 MySQL。装好 [Docker](https://docs.docker.com/get-started/get-docker/)，在仓库目录运行：
 
 ```bash
 docker compose up -d
@@ -54,28 +73,25 @@ docker compose up -d
 - 停止用 `docker compose down`，数据会保留。**加上 `-v` 会把数据全部删掉。**
 - Docker 开放的端口可能绕过服务器自带的防火墙。放在公网机器上时，先在云平台的安全组里限制 3700 端口，配好 HTTPS 再开放。
 
-### 不用 Docker
+### 自己启动，或改用 MySQL
 
-需要 Node.js 22 以上、MySQL 8。
+```bash
+cd server
+npm ci
+npm start
+```
 
-1. 建数据库和账号（表会在启动时自动建好）：
+默认用内置数据库，数据在 `server/data/`，备份时先停止服务，再复制整个目录。浏览器打开 `http://localhost:3700`，用手机号登录，没配短信时验证码打印在窗口里。
 
-   ```sql
-   CREATE DATABASE pocketbox CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-   CREATE USER 'pocketbox'@'127.0.0.1' IDENTIFIED BY '改成你的密码';
-   GRANT ALL ON pocketbox.* TO 'pocketbox'@'127.0.0.1';
-   ```
+用户多时换成 MySQL 8（表会自动建好，内置数据库里的旧数据不会自动搬过去）：
 
-2. 把 `pocketbox.env.example` 复制成 `pocketbox.env`，填好 `PB_DB_URL`。
-3. 启动：
+```sql
+CREATE DATABASE pocketbox CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'pocketbox'@'127.0.0.1' IDENTIFIED BY '改成你的密码';
+GRANT ALL ON pocketbox.* TO 'pocketbox'@'127.0.0.1';
+```
 
-   ```bash
-   cd server
-   npm ci
-   npm start
-   ```
-
-4. 浏览器打开 `http://localhost:3700`，用手机号登录。没配短信时，验证码打印在服务端的输出里。
+然后把 `pocketbox.env.example` 复制成 `pocketbox.env`，填好 `PB_DB_URL`。
 
 ## 接入你的 Agent
 

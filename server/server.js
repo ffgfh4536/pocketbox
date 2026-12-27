@@ -153,6 +153,12 @@ async function handleAuth(req, res, p) {
     if (isNew) await seedSamples(store.forUser(user.uid));
     return send(res, 200, { token: await auth.createSession(user.uid), isNew });
   }
+  if (p === '/api/auth/link') {
+    const { token } = await readBody(req, 4096);
+    const { user, isNew } = await auth.verifyLoginLink(token, ip);
+    if (isNew) await seedSamples(store.forUser(user.uid));
+    return send(res, 200, { token: await auth.createSession(user.uid), isNew });
+  }
   if (p === '/api/auth/logout') {
     await auth.deleteSession(req.headers['x-pb-session']);
     return send(res, 200, { ok: true });
@@ -554,7 +560,7 @@ await agent.recoverAfterRestart();
 const httpServer = http.createServer((req, res) => {
   route(req, res).catch((err) => {
     // 数据库报错里有表名、语句，只写日志，不返回给客户端
-    if (err.sqlState || err.sql || /^(ER_|ECONN|PROTOCOL_)/.test(err.code || '')) {
+    if (err.sqlState || err.sql || /^(ER_|ERR_SQLITE|ECONN|PROTOCOL_)/.test(err.code || '')) {
       console.error(`[数据库] ${req.method} ${req.url.split('?')[0]} ${err.code} ${err.message}`);
       err = Object.assign(new Error('服务器出了点问题，请稍后再试'), { status: 500 });
     }
@@ -568,5 +574,5 @@ const httpServer = http.createServer((req, res) => {
 httpServer.keepAliveTimeout = 360000;
 httpServer.headersTimeout = 365000;
 httpServer.listen(PORT, '0.0.0.0', () => {
-  console.log(`掌盒 PocketBox 多用户版已启动  端口 ${PORT}  短信：${smsMode === 'aliyun' ? '阿里云' : '测试模式（验证码打印在日志里）'}`);
+  console.log(`掌盒 PocketBox 多用户版已启动  端口 ${PORT}  数据库：${db.engine === 'sqlite' ? '内置' : 'MySQL'}  短信：${smsMode === 'aliyun' ? '阿里云' : '测试模式（验证码打印在日志里）'}`);
 });
