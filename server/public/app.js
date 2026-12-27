@@ -1406,11 +1406,34 @@
     es?.close();
     closeApp(true);
     $('#shell').hidden = true;
+    applyLoginMode();
     $('#login').hidden = false;
   }
 
   // ---------- 登录 ----------
-  const showErr = (msg) => { const el = $('#login-err'); el.textContent = msg || ''; el.hidden = !msg; };
+  const showErr = (msg) => { for (const el of [$('#login-err'), $('#link-err')]) { el.textContent = msg || ''; el.hidden = !msg; } };
+  // 个人安装不用手机号：只显示配对码输入框。查不到就按手机号登录显示
+  async function applyLoginMode() {
+    const { mode } = await fetch(`${API}/api/auth/mode`).then((r) => r.json()).catch(() => ({}));
+    $('#link-form').hidden = mode !== 'link';
+    $('#login-form').hidden = mode === 'link';
+  }
+  async function loginWithToken(token) {
+    const r = await api('/api/auth/link', { method: 'POST', body: { token } });
+    state.token = r.token;
+    store.set('pb.session', r.token);
+  }
+  $('#link-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showErr('');
+    const btn = $('#link-btn');
+    btn.disabled = true;
+    try {
+      await loginWithToken($('#link-code').value.replace(/\D/g, ''));
+      $('#link-code').value = '';
+      start();
+    } catch (err) { showErr(err.message); } finally { btn.disabled = false; }
+  });
   let countdown;
   $('#send-code').addEventListener('click', async () => {
     showErr('');
@@ -1547,16 +1570,12 @@
     const m = /^#login\/([\w-]{43})$/.exec(location.hash);
     if (!m) return;
     history.replaceState(null, '', location.pathname);
-    try {
-      const r = await api('/api/auth/link', { method: 'POST', body: { token: m[1] } });
-      state.token = r.token;
-      store.set('pb.session', r.token);
-    } catch (e) { if (!state.token) showErr(e.message); }
+    try { await loginWithToken(m[1]); } catch (e) { if (!state.token) showErr(e.message); }
   }
   async function boot() {
     $('#consent').hidden = true;
     await loginByLink();
-    if (state.token) start(); else $('#login').hidden = false;
+    if (state.token) start(); else { await applyLoginMode(); $('#login').hidden = false; }
     // 有新安装包就提示安装；没有的话再看界面有没有热更新
     checkUpdate().then(() => { if (!pendingUpdate) checkUiUpdate(); });
   }

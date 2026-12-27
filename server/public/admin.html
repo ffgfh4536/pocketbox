@@ -58,7 +58,7 @@
 <body>
   <section id="login" class="login" hidden>
     <h2>掌盒管理后台</h2>
-    <div class="muted">只有管理员手机号可以登录</div>
+    <div class="muted" id="login-tip">只有管理员手机号可以登录</div>
     <input id="phone" placeholder="手机号" maxlength="11">
     <div class="row"><input id="code" placeholder="验证码" maxlength="6"><button id="send">获取验证码</button></div>
     <button id="go" class="primary">登录</button>
@@ -141,6 +141,15 @@
   }
 
   // ---------- 登录 ----------
+  let linkMode = false; // 个人安装不用手机号，填电脑上的配对码
+  fetch('/api/auth/mode').then((r) => r.json()).then((r) => {
+    linkMode = r.mode === 'link';
+    if (!linkMode) return;
+    $('#phone').hidden = $('#send').hidden = true;
+    $('#code').placeholder = '8 位配对码';
+    $('#code').maxLength = 9;
+    $('#login-tip').textContent = '填电脑上二维码页面里的配对码';
+  }).catch(() => {});
   $('#send').onclick = async () => {
     $('#err').textContent = '';
     try { await api('/api/auth/code', { method: 'POST', body: { phone: $('#phone').value } }); $('#send').disabled = true; $('#send').textContent = '已发送'; }
@@ -149,10 +158,10 @@
   $('#go').onclick = async () => {
     $('#err').textContent = '';
     try {
-      const r = await api('/api/auth/login', { method: 'POST', body: { phone: $('#phone').value, code: $('#code').value.trim() } });
+      const r = linkMode ? await api('/api/auth/link', { method: 'POST', body: { token: $('#code').value.replace(/\D/g, '') } }) : await api('/api/auth/login', { method: 'POST', body: { phone: $('#phone').value, code: $('#code').value.trim() } });
       token = r.token;
       const me = await api('/api/me');
-      if (!me.isAdmin) { await api('/api/auth/logout', { method: 'POST', body: {} }).catch(() => {}); token = null; throw new Error('这个手机号不是管理员'); }
+      if (!me.isAdmin) { await api('/api/auth/logout', { method: 'POST', body: {} }).catch(() => {}); token = null; throw new Error('这个账号不是管理员'); }
       try { localStorage.setItem('pb.admin.session', token); } catch {}
       start();
     } catch (e) { $('#err').textContent = e.message.includes('协议') ? '这个手机号还没注册，请先在掌盒 App 里注册' : e.message; }

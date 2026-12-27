@@ -19,7 +19,7 @@
 帮我在这台电脑上安装掌盒，照这个说明做：https://github.com/ffgfh4536/pocketbox/blob/main/AGENTS.md
 ```
 
-它装好后会打开一个二维码页面，**手机扫一下就能用**。不用装数据库，不用 Docker，也不用买服务器。用 WorkBuddy 的话，连接也会一起配好。
+它装好后会打开一个二维码页面，**手机扫一下就能用**，不需要手机号和验证码。不用装数据库，不用 Docker，也不用买服务器。用 WorkBuddy 的话，连接也会一起配好。
 
 想自己动手也只有两步（需要 [Node.js](https://nodejs.org/zh-cn/download) 22.13 以上）：
 

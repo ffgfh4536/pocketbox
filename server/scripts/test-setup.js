@@ -54,7 +54,12 @@ try {
   const me = (await api('/api/me', s)).data;
   check('显示为本机主人', me.phone === '本机主人');
   check('有示例小应用', (await api('/api/apps', s)).data.length === 4);
-  check('主人的号码不能用验证码登录', (await api('/api/auth/code', '', { phone: '10000000000' })).status === 400);
+  check('不提供手机号登录', (await api('/api/auth/mode')).data.mode === 'link' && (await api('/api/auth/code', '', { phone: '13800000001' })).status === 403
+    && (await api('/api/auth/login', '', { phone: '13800000001', code: '123456', agreed: true })).status === 403);
+  const codeIn = (html) => /class="c">(\d{4}) (\d{4})</.exec(html).slice(1).join('');
+  const byCode = await api('/api/auth/link', '', { token: codeIn(page()) });
+  check('用配对码能登录，只能用一次', byCode.status === 200 && !byCode.data.isNew && (await api('/api/auth/link', '', { token: codeIn(page()) })).status === 400);
+  check('是管理员', me.isAdmin === true);
   check('页面里的密钥能用', page().includes(`Bearer ${me.mcpKey}`));
 
   // 照着写给 WorkBuddy 的配置真的启动一次转接器
@@ -69,6 +74,11 @@ try {
   check('没动 WorkBuddy 原有的配置，留了备份', wb().other?.command === 'x' && fs.existsSync(`${wbFile}.pocketbox-bak`));
   check('技能已装好', fs.existsSync(path.join(home, '.workbuddy/skills/pocketbox/SKILL.md')));
 
+  check('给家人开账号', setup('--add', '小明', '--no-open').code === 0 && !page().includes('pbk_'));
+  const fam = await api('/api/auth/link', '', { token: codeIn(page()) });
+  const famMe = (await api('/api/me', fam.data.token)).data;
+  check('家人的账号是分开的，不是管理员', famMe.phone === '小明' && !famMe.isAdmin && (await api('/api/apps/setup-test', fam.data.token)).status === 404);
+  check('不合适的名字会报错', setup('--add', 'a,b', '--no-open').code === 1);
   check('能重新生成二维码', setup('--link', '--no-open').code === 0 && linkIn(page()) !== token);
   check('再运行一次就是更新', setup('--no-open', ...auto).code === 0);
   check('更新后登录和小应用都在', (await api('/api/apps/setup-test', s)).status === 200);
@@ -82,7 +92,9 @@ try {
     let up = false;
     for (let i = 0; i < 40 && !up; i++) { await new Promise((r) => setTimeout(r, 500)); up = await fetch(BASE, { headers: { connection: 'close' } }).then((r) => r.ok, () => false); }
     check('开机启动项能把服务拉起来', up);
-    check('电脑助手连上了服务', fs.existsSync(path.join(repo, 'server/helper/helper.log')) && fs.readFileSync(path.join(repo, 'server/helper/helper.log'), 'utf8').includes('已连接'));
+    const helperLog = () => { try { return fs.readFileSync(path.join(repo, 'server/helper/helper.log'), 'utf8'); } catch { return ''; } };
+    for (let i = 0; i < 80 && !helperLog().includes('已连接'); i++) await new Promise((r) => setTimeout(r, 500));
+    check('电脑助手连上了服务', helperLog().includes('已连接'), helperLog().slice(-300));
   }
 
   fs.writeFileSync(wbFile, JSON.stringify({ mcpServers: { pocketbox: { command: 'node', args: ['别处'] } } }));

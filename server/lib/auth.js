@@ -32,9 +32,16 @@ export function normalizePhone(input) {
   if (!/^1[3-9]\d{9}$/.test(p)) throw new AuthError('请输入正确的 11 位手机号');
   return p;
 }
-// 安装脚本建的“本机主人”账号：不是真实手机号，收不了验证码，只能用一次性链接登录
-export const OWNER_PHONE = '10000000000';
-export const maskPhone = (p) => (p === OWNER_PHONE ? '本机主人' : `${p.slice(0, 3)}****${p.slice(-4)}`);
+// 个人安装（PB_LOGIN=link）不用手机号：账号由安装脚本在电脑上开，用二维码或配对码登录。
+// 这类账号的 phone 列存 local:名字，不是手机号，永远收不了验证码
+export const linkOnly = process.env.PB_LOGIN === 'link';
+export const OWNER_PHONE = 'local:owner';
+export const localPhone = (name) => {
+  const t = String(name || '').trim();
+  if (!/^[\p{L}\p{N}_-]{1,12}$/u.test(t)) throw new AuthError('名字要 1 到 12 个字，只能用文字、数字、- 和 _');
+  return `local:${t}`;
+};
+export const maskPhone = (p) => (p === OWNER_PHONE ? '本机主人' : p.startsWith('local:') ? p.slice(6) : `${p.slice(0, 3)}****${p.slice(-4)}`);
 
 // ---------- 用户 ----------
 const newMcpKey = () => `pbk_${crypto.randomBytes(24).toString('base64url')}`;
@@ -116,10 +123,12 @@ export async function deleteSession(token) {
   await q('DELETE FROM sessions WHERE token_hash = ?', [sha256(String(token))]);
 }
 
-// ---------- 一次性登录链接 ----------
+// ---------- 二维码（一次性登录链接）和配对码 ----------
 const LINK_TTL = 15 * 60 * 1000;
-export async function createLoginLink(uid) {
-  const token = crypto.randomBytes(32).toString('base64url');
+const LINK_PER_HOUR = 300; // 全部来源加起来，8 位配对码猜不过来
+// short：8 位数字，给不方便扫码的地方手输
+export async function createLoginLink(uid, { short = false } = {}) {
+  const token = short ? String(crypto.randomInt(0, 1e8)).padStart(8, '0') : crypto.randomBytes(32).toString('base64url');
   await q('DELETE FROM login_links WHERE exp < ?', [Date.now()]);
   await q('INSERT INTO login_links (token_hash, uid, exp) VALUES (?, ?, ?)', [sha256(token), uid, Date.now() + LINK_TTL]);
   return token;
@@ -128,8 +137,9 @@ export async function createLoginLink(uid) {
 // 用一次就作废：同时来两个请求也只有删到那一行的能登录
 export async function verifyLoginLink(token, ip) {
   ipLimit('verify', ip, VERIFY_PER_IP_HOUR);
-  const bad = new AuthError('登录链接已失效，请重新生成');
-  if (typeof token !== 'string' || !/^[\w-]{43}$/.test(token)) throw bad;
+  ipLimit('link', 'all', LINK_PER_HOUR);
+  const bad = new AuthError('二维码或配对码不对，或者已经失效，请在电脑上重新生成');
+  if (typeof token !== 'string' || !/^([\w-]{43}|\d{8})$/.test(token)) throw bad;
   const hash = sha256(token);
   const row = await one('SELECT uid FROM login_links WHERE token_hash = ? AND exp > ?', [hash, Date.now()]);
   if (!row || !(await q('DELETE FROM login_links WHERE token_hash = ?', [hash])).affectedRows) throw bad;
@@ -152,7 +162,9 @@ function ipLimit(kind, ip, max) {
   ipHits.set(key, hits);
 }
 
+const noPhone = () => { if (linkOnly) throw new AuthError('这里不用手机号登录，请扫电脑上的二维码或输入配对码', 403); };
 export async function requestCode(phoneInput, ip) {
+  noPhone();
   const phone = normalizePhone(phoneInput);
   if (isReview(phone)) return; // 审核账号用固定验证码，不发短信、不占额度
   const now = Date.now();
@@ -173,6 +185,7 @@ export async function requestCode(phoneInput, ip) {
 
 // 验证成功返回用户（新手机号自动注册），失败抛错
 export async function verifyCode(phoneInput, code, ip, { agreed } = {}) {
+  noPhone();
   const phone = normalizePhone(phoneInput);
   ipLimit('verify', ip, VERIFY_PER_IP_HOUR);
   const existing = await findUserByPhone(phone);

@@ -1,7 +1,8 @@
 // 一键安装：装依赖 → 后台启动并设成开机自启 → 建好账号 → 打开一个带二维码的页面，手机扫码就能用。
 // 用法（任何目录都行，重复运行就是更新）：node server/scripts/setup.js [选项]
 //   --workbuddy      顺便把 WorkBuddy 接好（MCP 配置、技能；Windows 上还有电脑助手）
-//   --link           只重新生成登录二维码
+//   --link           只重新生成登录二维码和配对码
+//   --add <名字>     给家里其他人开一个账号（数据互相看不到），生成他的二维码；已有的就重新生成
 //   --status         看运行状态
 //   --stop           停止服务
 //   --uninstall      停止服务并取消开机自启（不删数据）
@@ -194,30 +195,32 @@ function setupHelper(port, key) {
 }
 
 // ---------- 二维码页面 ----------
-async function connectPage(port, user, auth) {
+async function connectPage(port, user, auth, name) {
   const { default: qrcode } = await import('qrcode-generator');
   const pub = envGet('PB_PUBLIC_URL').replace(/\/$/, '');
   const ip = await lanIp();
   const phoneBase = pub && !/localhost|127\.0\.0\.1/.test(pub) ? pub : ip ? `http://${ip}:${port}` : '';
   const phoneUrl = phoneBase && `${phoneBase}/#login/${await auth.createLoginLink(user.uid)}`;
   const pcUrl = `http://localhost:${port}/#login/${await auth.createLoginLink(user.uid)}`;
+  const code = (await auth.createLoginLink(user.uid, { short: true })).replace(/(\d{4})/, '$1 ');
   let svg = '';
   if (phoneUrl) { const qr = qrcode(0, 'M'); qr.addData(phoneUrl); qr.make(); svg = qr.createSvgTag({ cellSize: 6, margin: 12, scalable: true }); }
   const field = (label, v) => `<div class="f"><span>${label}</span><code>${xml(v)}</code><button data-v="${xml(v)}">复制</button></div>`;
-  fs.writeFileSync(PAGE, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>连接掌盒</title><style>
+  fs.writeFileSync(PAGE, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>连接掌盒</title><style>.c{font-size:26px;font-weight:600;letter-spacing:2px}
 body{font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif;max-width:640px;margin:32px auto;padding:0 16px;color:#222;background:#f6f6f4}
 section{background:#fff;border-radius:14px;padding:20px;margin:16px 0}h1{font-size:24px}h2{font-size:18px;margin:0 0 8px}.qr{width:260px;margin:12px auto}.qr svg{width:100%;height:auto;display:block}
 p{margin:6px 0}.m{color:#666;font-size:14px}.f{display:flex;gap:8px;align-items:center;margin:8px 0}.f span{width:112px;flex:none;color:#666;font-size:14px}.f code{flex:1;min-width:0;overflow-wrap:anywhere;background:#f3f3f1;padding:6px 8px;border-radius:8px;font-size:13px}
 button,a.b{border:0;border-radius:8px;background:#222;color:#fff;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer;text-decoration:none;display:inline-block}</style></head><body>
-<h1>掌盒装好了</h1>
+<h1>${name ? `给「${xml(name)}」用的掌盒` : '掌盒装好了'}</h1>
 <section><h2>1. 手机扫码打开</h2>${svg ? `<div class="qr">${svg}</div><p>手机和电脑连同一个 Wi-Fi，用<b>相机或浏览器</b>扫码，扫完就登录好了。</p>` : '<p>没找到局域网地址。请让电脑连上 Wi-Fi，再重新生成。</p>'}
-<p class="m">二维码 15 分钟内有效，只能用一次，不要发给别人。打不开时，看看电脑有没有弹出防火墙提示，选「允许」。</p>
+<p>不方便扫码，或者把掌盒添加到主屏幕后要求登录，就输入配对码：<br><span class="c">${code}</span></p>
+<p class="m">二维码和配对码 15 分钟内有效，各能用一次，不要发给别人。打不开时，看看电脑有没有弹出防火墙提示，选「允许」。</p>
 <p><a class="b" href="${xml(pcUrl)}" target="_blank" rel="noreferrer">在这台电脑上打开</a></p></section>
-<section><h2>2. 接上豆包工作</h2><p class="m">用 WorkBuddy 且安装时已自动接好的，跳过这一步。</p>
+${name ? '' : `<section><h2>2. 接上豆包工作</h2><p class="m">用 WorkBuddy 且安装时已自动接好的，跳过这一步。</p>
 <p>豆包电脑版 →「工作」模式 →「技能 · 连接器」→ 新建自定义连接器，照着填：</p>
 ${field('服务器名称', '掌盒')}${field('传输类型', 'HTTP')}${field('服务器 URL', `http://localhost:${port}/mcp`)}${field('Headers 名称', 'Authorization')}${field('Headers 值', `Bearer ${user.mcpKey}`)}
 <p class="m">Headers 的值等于你的账号密码，不要截图或发给别人。</p></section>
-<section><h2>3. 说一句试试</h2><p>「用掌盒给我做一个喝水提醒」</p></section>
+`}<section><h2>3. 说一句试试</h2><p>「用掌盒给我做一个喝水提醒」</p></section>
 <script>for(const b of document.querySelectorAll('button[data-v]'))b.onclick=async()=>{const t=document.createElement('textarea');t.value=b.dataset.v;document.body.append(t);t.select();document.execCommand('copy');t.remove();b.textContent='已复制';setTimeout(()=>b.textContent='复制',1500)}</script></body></html>`, { mode: 0o600 });
   return { phoneBase };
 }
@@ -231,8 +234,8 @@ function openPage() {
 
 // ---------- 主流程 ----------
 async function main() {
-  const known = ['workbuddy', 'link', 'status', 'stop', 'uninstall', 'port', 'no-autostart', 'no-open'];
-  const bad = argv.find((a, i) => (a.startsWith('--') ? !known.includes(a.slice(2)) : argv[i - 1] !== '--port'));
+  const known = ['workbuddy', 'link', 'add', 'status', 'stop', 'uninstall', 'port', 'no-autostart', 'no-open'];
+  const bad = argv.find((a, i) => (a.startsWith('--') ? !known.includes(a.slice(2)) : !['--port', '--add'].includes(argv[i - 1])));
   if (bad) die(`不认识的选项 ${bad}`);
   let port = Number(opt('port') || envGet('PORT') || 3700);
   if (!Number.isInteger(port) || port < 1 || port > 65535) die('端口不对');
@@ -248,8 +251,8 @@ async function main() {
     return;
   }
 
-  if (has('link')) {
-    if (!await healthy(port)) die('掌盒没有运行，请先运行一次 setup.js（不带 --link）');
+  if (has('link') || has('add')) {
+    if (!await healthy(port)) die('掌盒没有运行，请先运行一次安装命令');
   } else {
     await stopService();
     await installDeps();
@@ -260,6 +263,8 @@ async function main() {
       if (port === from + 20) die('找不到空闲端口，用 --port 指定一个');
     }
     envSet('PORT', port);
+    // 个人用不需要手机号；自己配了短信服务的不改
+    if (!envGet('PB_LOGIN') && !envGet('ALIYUN_ACCESS_KEY_ID')) envSet('PB_LOGIN', 'link');
   }
 
   process.env.PORT = String(port);
@@ -268,6 +273,16 @@ async function main() {
   const auth = await import('../lib/auth.js');
   await db.migrate();
   const owner = await auth.findUserByPhone(auth.OWNER_PHONE) || await auth.createUser(auth.OWNER_PHONE);
+  if (has('add')) {
+    const name = opt('add');
+    const phone = auth.localPhone(name);
+    if (phone === auth.OWNER_PHONE) die('换一个名字');
+    const user = await auth.findUserByPhone(phone) || await auth.createUser(phone);
+    await connectPage(port, user, auth, auth.maskPhone(phone));
+    await db.close();
+    openPage();
+    return say(`✓ 「${auth.maskPhone(phone)}」的二维码页面：${PAGE}\n让他用自己的手机扫码，他的小应用和数据别人看不到。`);
+  }
   if (!has('link')) {
     // 装的人就是管理员
     const admins = envGet('PB_ADMIN_PHONES').split(',').map((s) => s.trim()).filter(Boolean);
@@ -291,7 +306,7 @@ async function main() {
 
 // 不直接 process.exit：Windows 上刚发完网络请求就强制退出，Node 偶尔会崩溃，看起来像安装失败
 try { await main(); } catch (e) {
-  console.error(e instanceof Stop ? `✗ ${e.message}` : e);
+  console.error(e instanceof Stop || e.name === 'AuthError' || e.status ? `✗ ${e.message}` : e);
   process.exitCode = 1;
 }
 setTimeout(() => process.exit(), 1500).unref();

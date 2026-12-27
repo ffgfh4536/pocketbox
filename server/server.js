@@ -271,6 +271,7 @@ async function route(req, res) {
 
   if (!p.startsWith('/api/')) return send(res, 404, { error: 'not found' });
   if (p.startsWith('/api/share/')) return handleSharePublic(req, res, p);
+  if (p === '/api/auth/mode' && req.method === 'GET') return send(res, 200, { mode: auth.linkOnly ? 'link' : 'phone' });
   if (p.startsWith('/api/auth/') && req.method === 'POST') return handleAuth(req, res, p);
 
   // 电脑助手：用 MCP 密钥认证（它是本机程序，不是浏览器）
@@ -574,5 +575,5 @@ const httpServer = http.createServer((req, res) => {
 httpServer.keepAliveTimeout = 360000;
 httpServer.headersTimeout = 365000;
 httpServer.listen(PORT, '0.0.0.0', () => {
-  console.log(`掌盒 PocketBox 多用户版已启动  端口 ${PORT}  数据库：${db.engine === 'sqlite' ? '内置' : 'MySQL'}  短信：${smsMode === 'aliyun' ? '阿里云' : '测试模式（验证码打印在日志里）'}`);
+  console.log(`掌盒 PocketBox 多用户版已启动  端口 ${PORT}  数据库：${db.engine === 'sqlite' ? '内置' : 'MySQL'}  登录：${auth.linkOnly ? '二维码或配对码' : smsMode === 'aliyun' ? '手机号（阿里云短信）' : '手机号（测试模式，验证码打印在日志里）'}`);
 });
