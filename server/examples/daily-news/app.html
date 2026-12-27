@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --mute:#6e6e74; --line:#e6e4df; --accent:#c2410c; --chip:#efece6; --flash:#dc2626; --fs:1; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111113; --card:#1c1c1f; --ink:#f2f2f3; --mute:#9a9aa2; --line:#2c2c31; --accent:#fb923c; --chip:#26262b; --flash:#f87171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:0 14px 40px; background:var(--bg); color:var(--ink);
+         font:calc(15px * var(--fs))/1.55 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+  button { font:inherit; color:inherit; }
+  .bar { position:sticky; top:0; z-index:3; background:var(--bg); padding:12px 0 8px; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .filters { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; flex:1; }
+  .filters::-webkit-scrollbar { display:none; }
+  .filters button, .icon { flex:none; min-height:36px; padding:0 13px; border-radius:18px; border:0; background:var(--chip); color:var(--mute); font-size:14px; }
+  .filters button.on, .icon.on { background:var(--ink); color:var(--bg); }
+  .icon { min-width:40px; padding:0 10px; }
+  .search { margin-top:8px; display:none; }
+  .search.show { display:flex; gap:8px; }
+  .search input { flex:1; min-height:40px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); padding:0 12px; font:inherit; font-size:15px; outline:none; }
+  .unread { display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:13px; color:var(--mute); min-height:24px; }
+  .unread button { border:0; background:none; color:var(--accent); padding:4px 0 4px 12px; min-height:32px; font-size:13px; }
+  .group { margin:6px 0 16px; }
+  .ghead { display:flex; align-items:baseline; gap:8px; margin:4px 2px 8px; }
+  .ghead b { font-size:calc(16px * var(--fs)); }
+  .ghead span { font-size:12.5px; color:var(--mute); }
+  .lead { margin:0 0 10px; padding:12px 14px; border-radius:14px; background:var(--card); border:1px solid var(--line); font-weight:600; }
+  .item { position:relative; display:flex; gap:12px; width:100%; text-align:left; background:var(--card); border:1px solid var(--line);
+          border-radius:14px; padding:13px 14px; margin-bottom:8px; }
+  .item.flash { border-color:var(--flash); }
+  .item .txt { flex:1; min-width:0; }
+  .item h3 { margin:0; font-size:calc(15.5px * var(--fs)); line-height:1.45; padding-right:10px; }
+  .item p { margin:6px 0 0; font-size:calc(14px * var(--fs)); color:var(--mute); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  /* 图片框尺寸固定：图片加载中/加载失败都显示占位，不会让排版跳动 */
+  .ph { position:relative; display:block; overflow:hidden; background:var(--chip); }
+  .ph::before { content:attr(data-ph); position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:26px; opacity:.45; }
+  .ph img { position:relative; display:block; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .25s; }
+  .ph img.ok { opacity:1; }
+  .thumb { flex:none; width:76px; height:76px; border-radius:10px; }
+  .meta { margin-top:7px; font-size:12px; color:var(--mute); display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .tag { padding:1px 7px; border-radius:7px; background:var(--chip); }
+  .tag.fl { background:var(--flash); color:#fff; }
+  .tag.tp { color:var(--accent); }
+  .dot { position:absolute; top:15px; right:12px; width:8px; height:8px; border-radius:50%; background:var(--flash); }
+  .empty { text-align:center; color:var(--mute); padding:60px 20px; }
+  /* 详情 */
+  #detail { position:fixed; inset:0; z-index:10; background:var(--bg); overflow-y:auto; display:none; padding:0 16px 96px; }
+  #detail.show { display:block; }
+  .dtop { position:sticky; top:0; z-index:2; background:var(--bg); padding:8px 0; display:flex; gap:8px; align-items:center; }
+  .dtop .sp { flex:1; }
+  .pill { border:0; background:var(--chip); border-radius:18px; min-height:38px; padding:0 14px; font-size:14px; }
+  .hero { width:100%; aspect-ratio:16/9; max-height:240px; border-radius:14px; margin-top:6px; }
+  #detail h1 { font-size:calc(21px * var(--fs)); line-height:1.4; margin:10px 0 8px; }
+  .dmeta { font-size:13px; color:var(--mute); display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .dsum { margin:14px 0; padding:12px 14px; border-left:3px solid var(--accent); background:var(--card); border-radius:0 12px 12px 0; font-weight:600; }
+  .dbody p { margin:0 0 12px; font-size:calc(16px * var(--fs)); line-height:1.75; }
+  .sec { margin-top:22px; }
+  .sec h4 { margin:0 0 8px; font-size:calc(15px * var(--fs)); color:var(--accent); }
+  .view { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:8px; font-size:calc(14.5px * var(--fs)); }
+  .view b { display:block; font-size:13px; color:var(--mute); margin-bottom:2px; }
+  .tl { position:relative; padding-left:18px; }
+  .tl::before { content:''; position:absolute; left:5px; top:6px; bottom:6px; width:2px; background:var(--line); }
+  .tli { position:relative; display:block; width:100%; text-align:left; border:0; background:none; padding:6px 0 10px; }
+  .tli::before { content:''; position:absolute; left:-17px; top:12px; width:10px; height:10px; border-radius:50%; background:var(--line); }
+  .tli.cur::before { background:var(--accent); }
+  .tli small { color:var(--mute); font-size:12px; }
+  .tli div { font-size:calc(14.5px * var(--fs)); font-weight:600; }
+  .tli.cur div { color:var(--accent); }
+  .link { word-break:break-all; font-size:13px; color:var(--mute); user-select:all; -webkit-user-select:all;
+          background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .acts { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .dock { position:fixed; left:0; right:0; bottom:0; z-index:11; display:none; gap:8px; padding:10px 16px calc(10px + env(safe-area-inset-bottom));
+          background:var(--bg); border-top:1px solid var(--line); }
+  .dock.show { display:flex; }
+  .dock button { flex:1; min-height:44px; border:0; border-radius:12px; background:var(--chip); font-size:14px; }
+  .dock button.on { background:var(--accent); color:#fff; }
+  .player { position:fixed; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom)); z-index:9; display:none; align-items:center; gap:8px;
+            padding:8px 8px 8px 14px; border-radius:14px; background:var(--accent); color:#fff; box-shadow:0 4px 16px rgba(0,0,0,.2); }
+  .player.show { display:flex; }
+  .player .pt { flex:1; min-width:0; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .player button { border:0; border-radius:10px; min-height:36px; padding:0 12px; background:rgba(255,255,255,.22); color:#fff; font-size:13px; }
+  body.playing #feed { padding-bottom:70px; }
+  .item.speaking { outline:2px solid var(--accent); outline-offset:-2px; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <div class="row">
+      <div class="filters" id="filters"></div>
+      <button class="icon" data-act="search" aria-label="搜索">🔍</button>
+    </div>
+    <div class="search" id="search"><input id="q" type="search" placeholder="搜索标题、内容、事件"><button class="icon" data-act="closesearch">取消</button></div>
+    <div class="unread" id="unread"></div>
+  </div>
+  <div id="feed"></div>
+  <div id="detail"></div>
+  <div class="dock" id="dock"></div>
+  <div class="player" id="player"><span class="pt" id="ptitle"></span><button data-act="rate" id="prate">1.0×</button><button data-act="ttsstop">⏹ 停止</button></div>
+  <script>
+    const FILTERS = [['all', '全部'], ['fav', '★ 收藏']];
+    const FONT = [0.9, 1, 1.12, 1.25, 1.4];
+    const RATES = [0.8, 1, 1.25, 1.5];
+    const state = { entries: [], read: new Set(), favs: [], feedback: {}, topics: {}, filter: 'all', q: '', open: null, font: 1,
+      tts: null, rate: 1 }; // tts: { mode: 'list' | 'detail', ids: [...], cur: id }
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+    const week = ['日','一','二','三','四','五','六'];
+    const day = (t) => `${t.getMonth()+1}月${t.getDate()}日`;
+    const hm = (t) => t.toTimeString().slice(0, 5);
+    function when(iso) {
+      const t = new Date(iso), now = new Date();
+      const diff = Math.round((new Date(now.toDateString()) - new Date(t.toDateString())) / 864e5);
+      return (diff === 0 ? '今天' : diff === 1 ? '昨天' : day(t)) + ' ' + hm(t);
+    }
+    const save = (k, v) => pb.storage.set(k, v).catch(() => {});
+    // 图片：外层框固定大小并先显示占位图标；加载成功才淡入，失败就一直是占位，排版不会变。
+    // 记住加载成功/失败的地址，重新渲染列表时直接用结果，不会反复闪。
+    const IMG_OK = new Set(), IMG_BAD = new Set();
+    window.__imgLoad = (el) => { IMG_OK.add(el.dataset.src); el.classList.add('ok'); };
+    window.__imgFail = (el) => { IMG_BAD.add(el.dataset.src); el.remove(); };
+    const img = (src, cls) => {
+      if (!src || !/^https?:\/\//.test(src)) return '';
+      const s = esc(src);
+      const inner = IMG_BAD.has(src) ? ''
+        : `<img src="${s}" data-src="${s}" alt="" ${IMG_OK.has(src) ? 'class="ok"' : 'loading="lazy"'} referrerpolicy="no-referrer" onload="__imgLoad(this)" onerror="__imgFail(this)">`;
+      return `<span class="ph ${cls}" data-ph="📰">${inner}</span>`;
+    };
+
+    async function load() {
+      try {
+        const all = await pb.storage.all();
+        state.entries = Object.keys(all).filter((k) => k.startsWith('e:')).map((k) => all[k])
+          .sort((a, b) => b.time.localeCompare(a.time));
+        state.read = new Set(all.read || []);
+        state.favs = all.favs || [];
+        state.feedback = all.feedback || {};
+        state.topics = all.topics || {};
+        state.font = Number.isInteger(all.font) ? all.font : 1;
+        state.rate = RATES.includes(all.ttsRate) ? all.ttsRate : 1;
+      } catch (e) { state.entries = []; }
+      document.documentElement.style.setProperty('--fs', FONT[state.font]);
+      render();
+      if (state.open) openDetail(state.open, true);
+    }
+
+    // 所有能看到的条目：信息流 + 收藏（收藏的即使从信息流里清掉也还在）
+    function allItems() {
+      const map = new Map();
+      for (const e of state.entries) for (const it of e.items) map.set(it.id, { it, kind: e.kind, time: e.time });
+      for (const f of state.favs) if (!map.has(f.it.id)) map.set(f.it.id, f);
+      return map;
+    }
+    const isFav = (id) => state.favs.some((f) => f.it.id === id);
+    const match = (it) => {
+      if (!state.q) return true;
+      const q = state.q.toLowerCase();
+      return [it.title, it.summary, it.detail, it.topic, it.tag, it.source].some((s) => String(s || '').toLowerCase().includes(q));
+    };
+    const visible = (it) => match(it) && state.feedback[it.id]?.vote !== -1;
+
+    function render() {
+      document.getElementById('filters').innerHTML = FILTERS.map(([k, n]) =>
+        `<button data-f="${k}" class="${k === state.filter ? 'on' : ''}">${n}${k === 'fav' && state.favs.length ? ' ' + state.favs.length : ''}</button>`).join('');
+      const items = [...allItems().values()];
+      const unread = state.entries.flatMap((e) => e.items).filter((it) => visible(it) && !state.read.has(it.id)).length;
+      document.getElementById('unread').innerHTML = state.filter === 'fav' ? '<span>收藏的新闻一直保留</span>'
+        : state.q ? `<span>找到 ${items.filter(({ it }) => visible(it)).length} 条</span>`
+        : unread ? `<span>${unread} 条未读</span><button data-act="readall">全部标为已读</button>` : '<span>都看完了</span>';
+      if (state.filter !== 'fav' || state.favs.length) document.getElementById('unread').insertAdjacentHTML('beforeend',
+        `<button data-act="playlist">${state.tts?.mode === 'list' ? '⏹ 停止连播' : unread && !state.q && state.filter !== 'fav' ? '▶ 连播未读' : '▶ 连播'}</button>`);
+      let html;
+      if (state.filter === 'fav') {
+        const favs = state.favs.filter((f) => match(f.it)).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+        html = favs.map((f) => card(f.it, f.kind, f.time)).join('') || '<div class="empty">还没有收藏<br>在新闻详情页底部点「☆ 收藏」</div>';
+      } else if (state.q) {
+        html = items.filter(({ it }) => visible(it)).sort((a, b) => b.time.localeCompare(a.time)).map((x) => card(x.it, x.kind, x.time)).join('')
+          || '<div class="empty">没有找到相关新闻</div>';
+      } else {
+        html = state.entries.map((e) => {
+          const list = e.items.filter(visible);
+          if (!list.length) return '';
+          const t = new Date(e.time);
+          const head = e.kind === 'brief'
+            ? `<div class="ghead"><b>📰 ${day(new Date(e.date + 'T00:00:00'))} 周${week[new Date(e.date + 'T00:00:00').getDay()]} 早报</b><span>${hm(t)}</span></div>
+               ${e.headline && state.filter === 'all' ? `<div class="lead">${esc(e.headline)}</div>` : ''}`
+            : `<div class="ghead"><b>⚡ 快讯</b><span>${when(e.time)}</span></div>`;
+          return `<div class="group">${head}${list.map((it) => card(it, e.kind, e.time)).join('')}</div>`;
+        }).join('') || '<div class="empty">还没有新闻<br>让你的 Agent 按 README 整理一期早报推过来</div>';
+      }
+      // 重新渲染时（新快讯推来、标已读等）钉住屏幕上正在看的那条，不让列表往下跳
+      const feed = document.getElementById('feed');
+      let anchor = null, anchorTop = 0;
+      if (scrollY > 0 && !state.open) {
+        for (const el of feed.querySelectorAll('.item[data-id]')) {
+          const r = el.getBoundingClientRect();
+          if (r.bottom > 80) { anchor = el.dataset.id; anchorTop = r.top; break; }
+        }
+      }
+      feed.innerHTML = html;
+      if (anchor) {
+        const el = feed.querySelector(`.item[data-id="${CSS.escape(anchor)}"]`);
+        if (el) scrollBy(0, el.getBoundingClientRect().top - anchorTop);
+      }
+    }
+
+    function card(it, kind, time) {
+      return `<button class="item ${kind === 'flash' ? 'flash' : ''} ${state.tts?.cur === it.id ? 'speaking' : ''}" data-id="${it.id}">
+        ${state.read.has(it.id) || state.filter === 'fav' ? '' : '<i class="dot"></i>'}
+        <div class="txt">
+          <h3>${esc(it.title)}</h3>
+          <p>${esc(it.summary)}</p>
+          <div class="meta">
+            ${kind === 'flash' ? '<span class="tag fl">快讯</span>' : ''}
+            ${it.topic ? `<span class="tag tp">📌 ${esc(it.topic)}</span>` : it.tag ? `<span class="tag">${esc(it.tag)}</span>` : ''}
+            <span>${esc(it.source)}${state.filter === 'fav' || state.q ? ' · ' + when(time) : ''}</span>
+          </div>
+        </div>
+        ${img(it.image, 'thumb')}
+      </button>`;
+    }
+
+    function openDetail(id, refresh) {
+      const x = allItems().get(id);
+      if (!x) return;
+      const { it, kind, time } = x;
+      state.open = id;
+      const paras = String(it.detail || it.summary || '').split(/\n+/).filter(Boolean).map((p) => `<p>${esc(p)}</p>`).join('');
+      const views = (it.views || []).map((v) => `<div class="view"><b>${esc(v.who)}</b>${esc(v.says)}</div>`).join('');
+      const tl = it.topic ? (state.topics[it.topic] || []).slice().sort((a, b) => b.time.localeCompare(a.time)) : [];
+      const timeline = tl.length > 1 ? `<div class="sec"><h4>📌 事件进展 · ${esc(it.topic)}</h4><div class="tl">${tl.map((t) =>
+        `<button class="tli ${t.itemId === id ? 'cur' : ''}" data-tl="${esc(t.itemId)}"><small>${when(t.time)}</small><div>${esc(t.title)}</div>
+         ${t.itemId === id ? '' : `<small>${esc(t.summary || '')}</small>`}</button>`).join('')}</div></div>` : '';
+      const d = document.getElementById('detail');
+      const top = d.scrollTop;
+      d.innerHTML = `
+        <div class="dtop"><button class="pill" data-act="back">‹ 返回</button><span class="sp"></span>
+          <button class="pill" data-act="speak" id="speakbtn">${state.tts?.mode === 'detail' && state.tts.ids[0] === id ? '⏹ 停止' : '🔊 朗读'}</button>
+          <button class="pill" data-act="font-">A−</button><button class="pill" data-act="font+">A+</button></div>
+        ${img(it.image, 'hero')}
+        <h1>${esc(it.title)}</h1>
+        <div class="dmeta">
+          ${kind === 'flash' ? '<span class="tag fl">快讯</span>' : ''}
+          ${it.tag ? `<span class="tag">${esc(it.tag)}</span>` : ''}
+          <span>${esc(it.source)} · ${when(time)}</span>
+        </div>
+        <div class="dsum">${esc(it.summary)}</div>
+        <div class="dbody">${paras}</div>
+        ${views ? `<div class="sec"><h4>各方怎么说</h4>${views}</div>` : ''}
+        ${it.why ? `<div class="sec"><h4>为什么重要</h4><div class="dbody"><p>${esc(it.why)}</p></div></div>` : ''}
+        ${timeline}
+        ${it.url ? `<div class="sec"><h4>原文</h4><div class="link" id="link">${esc(it.url)}</div>
+          <div class="acts"><button class="pill" data-act="open">🌐 打开原文</button><button class="pill" data-act="copy">复制链接</button></div></div>` : ''}`;
+      const wasOpen = d.classList.contains('show');
+      d.classList.add('show');
+      d.scrollTop = refresh ? top : 0;
+      if (!wasOpen) {
+        state.navPushed = false;
+        try { if (pb.nav) pb.nav.push().then((r) => { state.navPushed = !!r; }).catch(() => {}); } catch (e) {}
+      }
+      renderDock();
+      updateTtsUi();
+      if (!state.read.has(id)) { markRead([id]); render(); }
+    }
+
+    function renderDock() {
+      const id = state.open, vote = state.feedback[id]?.vote;
+      const dock = document.getElementById('dock');
+      dock.innerHTML = `<button data-act="fav" class="${isFav(id) ? 'on' : ''}">${isFav(id) ? '★ 已收藏' : '☆ 收藏'}</button>
+        <button data-act="like" class="${vote === 1 ? 'on' : ''}">👍 感兴趣</button>
+        <button data-act="dislike" class="${vote === -1 ? 'on' : ''}">👎 不感兴趣</button>`;
+      dock.classList.add('show');
+    }
+
+    // ---------- 朗读 ----------
+    const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+    // 把几段话连成一段朗读文字：段末没有标点才补句号，避免读出“。。”
+    const joinSay = (parts) => parts.map(clean).filter(Boolean).map((p) => /[。！？!?；;…”」』）)]$/.test(p) ? p : p + '。').join('');
+    function detailText(it) {
+      const parts = [it.title, it.summary, ...String(it.detail || '').split(/\n+/)];
+      if (it.views?.length) parts.push('各方怎么说', ...it.views.map((v) => `${v.who}：${v.says}`));
+      if (it.why) parts.push('为什么重要', it.why);
+      return joinSay(parts);
+    }
+    // 连播用的列表：当前筛选下看得到的条目，按页面顺序；有未读时只读未读
+    function playlistItems() {
+      let list;
+      if (state.filter === 'fav') list = state.favs.filter((f) => match(f.it)).map((f) => f.it);
+      else if (state.q) list = [...allItems().values()].filter(({ it }) => visible(it)).sort((a, b) => b.time.localeCompare(a.time)).map((x) => x.it);
+      else list = state.entries.flatMap((e) => e.items.filter(visible));
+      const unread = list.filter((it) => !state.read.has(it.id));
+      return (unread.length && !state.q && state.filter !== 'fav' ? unread : list).slice(0, 40);
+    }
+    // from：连播中途改语速时从第几条接着读（保持“第 N 条”的编号和进度）
+    async function speak(mode, items, from = 0) {
+      if (!pb.tts) { pb.toast('当前掌盒版本不支持朗读，请先更新掌盒').catch(() => {}); return; }
+      const payload = mode === 'detail'
+        ? [{ id: items[0].id, text: detailText(items[0]) }]
+        : items.slice(from).map((it, i) => ({ id: it.id, text: joinSay([`第${from + i + 1}条`, it.title, it.summary]) }));
+      state.tts = { mode, ids: items.map((it) => it.id), cur: null };
+      updateTtsUi();
+      try { await pb.tts.speak(payload, { rate: state.rate }); }
+      catch (e) { state.tts = null; updateTtsUi(); pb.toast(e.message || '朗读失败').catch(() => {}); }
+    }
+    function stopSpeak() {
+      state.tts = null;
+      updateTtsUi();
+      pb.tts?.stop().catch(() => {});
+    }
+    function updateTtsUi() {
+      const t = state.tts, p = document.getElementById('player');
+      document.body.classList.toggle('playing', !!t && !state.open);
+      p.classList.toggle('show', !!t && !state.open);
+      document.getElementById('prate').textContent = state.rate.toFixed(state.rate % 1 ? 2 : 1).replace(/0$/, '') + '×';
+      if (t) {
+        const it = allItems().get(t.cur || t.ids[0])?.it;
+        const n = t.ids.indexOf(t.cur) + 1;
+        document.getElementById('ptitle').textContent = (t.mode === 'list' ? `🔊 ${n || 1}/${t.ids.length} ` : '🔊 ') + (it?.title || '');
+      }
+      const b = document.getElementById('speakbtn');
+      if (b) b.textContent = t?.mode === 'detail' && t.ids[0] === state.open ? '⏹ 停止' : '🔊 朗读';
+      document.querySelectorAll('.item[data-id]').forEach((el) => el.classList.toggle('speaking', el.dataset.id === t?.cur));
+      const pl = document.querySelector('[data-act="playlist"]');
+      if (pl && t?.mode === 'list') pl.textContent = '⏹ 停止连播';
+      else if (pl && !t) render();
+    }
+    pb.on('tts', async ({ state: s, id } = {}) => {
+      if (!state.tts) return;
+      if (s === 'start' && id) {
+        state.tts.cur = id;
+        updateTtsUi();
+        if (state.tts.mode === 'list' && !state.open) document.querySelector(`.item[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+      if (s === 'done' && id && state.tts.mode === 'list' && !state.read.has(id)) { await markRead([id]); }
+      if (s === 'end' || s === 'stop' || s === 'error') {
+        if (s === 'error') pb.toast('朗读出错，已停止').catch(() => {});
+        state.tts = null;
+        updateTtsUi();
+        render();
+      }
+    });
+
+    async function markRead(ids) {
+      ids.forEach((id) => state.read.add(id));
+      const live = new Set(state.entries.flatMap((e) => e.items.map((it) => it.id)));
+      await save('read', [...state.read].filter((id) => live.has(id)));
+    }
+
+    async function vote(v) {
+      const id = state.open, x = allItems().get(id);
+      if (!x) return;
+      if (state.feedback[id]?.vote === v) delete state.feedback[id];
+      else {
+        const { it } = x;
+        state.feedback[id] = { vote: v, title: it.title, tag: it.tag || '', topic: it.topic || '', source: it.source, time: new Date().toISOString() };
+      }
+      // 只留最近 300 条反馈
+      const keep = Object.entries(state.feedback).sort((a, b) => b[1].time.localeCompare(a[1].time)).slice(0, 300);
+      state.feedback = Object.fromEntries(keep);
+      await save('feedback', state.feedback);
+      renderDock();
+      pb.toast(state.feedback[id] ? (v === 1 ? '以后多推这类新闻' : '以后少推这类，这条已隐藏') : '已取消').catch(() => {});
+    }
+
+    async function toggleFav() {
+      const id = state.open, x = allItems().get(id);
+      if (!x) return;
+      if (isFav(id)) state.favs = state.favs.filter((f) => f.it.id !== id);
+      else state.favs.unshift({ it: x.it, kind: x.kind, time: x.time, savedAt: new Date().toISOString() });
+      await save('favs', state.favs);
+      renderDock();
+      render();
+      pb.toast(isFav(id) ? '已收藏，会一直保留' : '已取消收藏').catch(() => {});
+    }
+
+    function closeDetail() {
+      if (!state.open) return;
+      state.open = null;
+      state.navPushed = false;
+      const y = scrollY;
+      document.getElementById('detail').classList.remove('show');
+      document.getElementById('dock').classList.remove('show');
+      render();
+      updateTtsUi();
+      scrollTo(0, y); // 回到刚才看的位置
+    }
+    // 页面里的「返回」按钮：有登记过返回层就走系统返回（会触发 back 事件），否则直接关
+    function goBack() {
+      if (state.navPushed && pb.nav) pb.nav.back().catch(closeDetail);
+      else closeDetail();
+    }
+
+    document.addEventListener('click', async (ev) => {
+      const f = ev.target.closest('[data-f]');
+      if (f) { state.filter = f.dataset.f; render(); scrollTo(0, 0); return; }
+      const c = ev.target.closest('.item[data-id]');
+      if (c) { openDetail(c.dataset.id); return; }
+      const tl = ev.target.closest('[data-tl]');
+      if (tl) { if (allItems().has(tl.dataset.tl)) openDetail(tl.dataset.tl); else pb.toast('这条已从信息流清除，只保留了摘要').catch(() => {}); return; }
+      const act = ev.target.closest('[data-act]')?.dataset.act;
+      if (!act) return;
+      if (act === 'back') goBack();
+      if (act === 'search') { document.getElementById('search').classList.add('show'); document.getElementById('q').focus(); }
+      if (act === 'closesearch') { state.q = ''; document.getElementById('q').value = ''; document.getElementById('search').classList.remove('show'); render(); }
+      if (act === 'readall') { await markRead(state.entries.flatMap((e) => e.items.filter(visible).map((it) => it.id))); render(); }
+      if (act === 'speak') {
+        if (state.tts?.mode === 'detail' && state.tts.ids[0] === state.open) stopSpeak();
+        else { const x = allItems().get(state.open); if (x) speak('detail', [x.it]); }
+      }
+      if (act === 'playlist') {
+        if (state.tts?.mode === 'list') stopSpeak();
+        else { const list = playlistItems(); if (list.length) speak('list', list); else pb.toast('没有可以朗读的新闻').catch(() => {}); }
+      }
+      if (act === 'ttsstop') stopSpeak();
+      if (act === 'rate') {
+        state.rate = RATES[(RATES.indexOf(state.rate) + 1) % RATES.length];
+        save('ttsRate', state.rate);
+        updateTtsUi();
+        // 正在读：从当前这条起按新语速重读
+        const t = state.tts;
+        if (t) {
+          const all = allItems();
+          const items = t.ids.map((i) => all.get(i)?.it).filter(Boolean);
+          const from = Math.max(0, items.findIndex((it) => it.id === t.cur));
+          if (items.length) speak(t.mode, items, from);
+        }
+      }
+      if (act === 'fav') toggleFav();
+      if (act === 'like') vote(1);
+      if (act === 'dislike') vote(-1);
+      if (act === 'font+' || act === 'font-') {
+        state.font = Math.max(0, Math.min(FONT.length - 1, state.font + (act === 'font+' ? 1 : -1)));
+        document.documentElement.style.setProperty('--fs', FONT[state.font]);
+        save('font', state.font);
+      }
+      if (act === 'open') {
+        const url = document.getElementById('link').textContent;
+        try {
+          if (typeof pb.openUrl !== 'function') throw new Error('old');
+          await pb.openUrl(url);
+        } catch (e) { pb.toast(e.message === 'old' ? '掌盒版本较旧，请复制链接到浏览器打开' : e.message).catch(() => {}); }
+      }
+      if (act === 'copy') {
+        const el = document.getElementById('link');
+        try { await navigator.clipboard.writeText(el.textContent); await pb.toast('已复制链接'); }
+        catch (e) {
+          const r = document.createRange(); r.selectNodeContents(el);
+          const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+          pb.toast('已选中，长按复制').catch(() => {});
+        }
+      }
+    });
+    let timer;
+    document.getElementById('q').addEventListener('input', (e) => { clearTimeout(timer); timer = setTimeout(() => { state.q = e.target.value.trim(); render(); }, 200); });
+
+    pb.on('back', closeDetail);
+    pb.on('data', ({ key }) => { if (!['read', 'favs', 'feedback', 'font'].includes(key)) load(); });
+    load();
+  </script>
+</body>
+</html>
