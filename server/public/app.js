@@ -1351,7 +1351,7 @@
   let me = null, keyShown = false;
   function mcpConfig(showKey) {
     const key = showKey ? me.mcpKey : `${me.mcpKey.slice(0, 8)}••••••••`;
-    return JSON.stringify({ mcpServers: { pocketbox: { command: 'node', args: ['<掌盒转接器路径>/stdio-bridge.js'], env: { PB_URL: me.mcpUrl.replace(/\/mcp$/, ''), PB_KEY: key } } } }, null, 2);
+    return JSON.stringify({ mcpServers: { pocketbox: { type: 'http', url: me.mcpUrl, headers: { Authorization: `Bearer ${key}` } } } }, null, 2);
   }
   function renderMe() {
     if (!me) return;

@@ -1,6 +1,6 @@
 # 掌盒 PocketBox
 
-手机上的小应用容器。你用自己的 AI Agent（Claude、Cursor、WorkBuddy……）说一句「给我做个喝水提醒」，它通过 MCP 把做好的小应用发到你手机上，点开就能用，改一句就自动更新。
+手机上的小应用容器。你在电脑上对**豆包工作**、**WorkBuddy** 这类 AI Agent 说一句「给我做个喝水提醒」，它通过 MCP 把做好的小应用发到你手机上，点开就能用，改一句就自动更新。
 
 *PocketBox is a self-hosted container app for your phone. Your own AI agent builds single-file HTML mini apps and publishes them to it over MCP. The UI and docs are in Chinese.*
 
@@ -14,7 +14,7 @@
 第一次用，请看 [使用说明](docs/使用说明.md)。
 
 ```
-你的 Agent ──MCP（个人密钥）──▶ 掌盒服务（Node.js + MySQL）◀── 手机（安卓 App 或浏览器）
+豆包工作 / WorkBuddy ──MCP（个人密钥）──▶ 掌盒服务（Node.js + MySQL）◀── 手机（安卓 App 或浏览器）
 ```
 
 > 这是一次性公开的个人项目，不保证持续维护，也不提供公共服务器，需要自己部署。
@@ -25,10 +25,9 @@
 - **MCP 接口**：发布、修改、读写小应用数据、推送通知、版本回滚。
 - **手机桌面卡片**：不用打开 App，在安卓桌面上就能看到数字、进度或列表，例如今天喝了多少水、还有哪些待办、新闻头条；点一下进入小应用。内容可以由 Agent 随时更新，也能把小应用单独放成桌面图标。
 - **小应用桌面**：长按拖动、文件夹、历史版本。
-- **对 Agent 说**：在手机上提需求，电脑助手唤起你电脑上的 WorkBuddy 去做；也可以接 DeepSeek 等 OpenAI 兼容接口，由服务器直接做。
-- **电脑 Claude**：在手机上和自己电脑里的 Claude Code 对话，内容端到端加密，服务器看不到。
+- **对 Agent 说**：人不在电脑前，也能在手机上提需求，电脑助手唤起你电脑上的 WorkBuddy 去做；也可以接 DeepSeek 等 OpenAI 兼容接口，由服务器直接做。
 - **每日新闻**（示例）：你的 Agent 每天整理国内新闻早报推到手机，推送脚本只接受国内媒体的链接。用法见 [daily-news](server/examples/daily-news/README.md)。
-- **其他**：多用户、管理后台、分享页和审核、安装包更新、界面热更新。
+- **其他**：在手机上接着聊电脑里的 Claude Code（可选，端到端加密）、多用户、管理后台、分享页和审核、安装包更新、界面热更新。
 
 ## 目录
 
@@ -80,14 +79,15 @@ docker compose up -d
 
 ## 接入你的 Agent
 
-登录后在「我的」页面复制 MCP 配置。支持 HTTP 的 Agent 直接连 `<服务地址>/mcp`，请求头带 `x-pb-key: <密钥>`；只支持本地命令的用转接器：
+登录后在「我的」页面点「显示密钥」再「复制配置」。**密钥等于你的账号，不要发给别人。**
 
-```json
-{ "mcpServers": { "pocketbox": { "command": "node", "args": ["<路径>/server/scripts/stdio-bridge.js"],
-  "env": { "PB_URL": "http://localhost:3700", "PB_KEY": "<你的 MCP 密钥>" } } } }
-```
+| Agent | 怎么接 |
+|---|---|
+| 豆包工作 | 新建自定义连接器，选 HTTP，填服务地址和密钥。[步骤](docs/使用说明.md#豆包工作) |
+| WorkBuddy | 把复制的配置粘贴到自定义 MCP，再点「信任」。[步骤](docs/使用说明.md#workbuddy) |
+| Cursor、Claude Code 等 | 任何支持 MCP 的 Agent 都行。[步骤](docs/使用说明.md#其他-agent) |
 
-建议同时给 Agent 装上技能 `server/skill/pocketbox`。
+地址是 `<服务地址>/mcp`，密钥放在请求头 `Authorization: Bearer <密钥>` 或 `x-pb-key: <密钥>` 里。只支持本地命令的 Agent 用转接器 `server/scripts/stdio-bridge.js`，见[用本地命令连接](docs/使用说明.md#用本地命令连接)。
 
 ## 电脑助手（可选，Windows）
 

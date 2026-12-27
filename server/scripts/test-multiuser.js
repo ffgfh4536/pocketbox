@@ -98,6 +98,9 @@ try {
   check('未登录访问被拒绝', (await api('/api/apps')).status === 401);
   check('伪造会话被拒绝', (await api('/api/apps', { session: 'fake' })).status === 401);
   check('无效 MCP 密钥被拒绝', (await api('/mcp', { method: 'POST', body: {}, key: 'pbk_fake' })).status === 401);
+  const bearer = async (value) => (await fetch(`${BASE}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: value }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })).status;
+  check('MCP 密钥也能放在 Authorization: Bearer 里', (await bearer(`Bearer ${meA.data.mcpKey}`)) === 200);
+  check('Authorization 里的无效密钥被拒绝', (await bearer('Bearer pbk_fake')) === 401 && (await bearer(meA.data.mcpKey)) === 401 && (await bearer(`Bearer ${sA}`)) === 401);
   check('会话令牌不能当 MCP 密钥用', (await api('/mcp', { method: 'POST', body: {}, key: sA })).status === 401);
 
   // B 打开实时连接，确认收不到 A 的推送

@@ -230,7 +230,9 @@ async function route(req, res) {
   }
 
   if (p === '/mcp') {
-    const user = await auth.findUserByMcpKey(req.headers['x-pb-key']);
+    // 密钥放 x-pb-key 或标准的 Authorization: Bearer 都行（豆包等客户端的示例只有后一种）
+    const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || '')?.[1];
+    const user = await auth.findUserByMcpKey(req.headers['x-pb-key'] || bearer);
     if (!user) return send(res, 401, { error: 'MCP 密钥无效，请在掌盒「我的」页面查看' });
     if (req.method !== 'POST') return send(res, 405, { error: '本服务为无状态模式，仅支持 POST' });
     return handleMcp(req, res, user);
