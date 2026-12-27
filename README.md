@@ -4,6 +4,15 @@
 
 *PocketBox is a self-hosted container app for your phone. Your own AI agent builds single-file HTML mini apps and publishes them to it over MCP. The UI and docs are in Chinese.*
 
+<p>
+  <img src="docs/images/home.jpg" width="200" alt="手机桌面">
+  <img src="docs/images/water.jpg" width="200" alt="喝水打卡">
+  <img src="docs/images/board.jpg" width="200" alt="今日看板">
+  <img src="docs/images/news.jpg" width="200" alt="每日新闻">
+</p>
+
+第一次用，请看 [使用说明](docs/使用说明.md)。
+
 ```
 你的 Agent ──MCP（个人密钥）──▶ 掌盒服务（Node.js + MySQL）◀── 手机（安卓 App 或浏览器）
 ```
