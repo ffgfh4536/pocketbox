@@ -60,4 +60,5 @@ try {
   await testDb.drop();
 }
 console.log(failed ? `\n${failed} 项没通过` : '\n全部通过');
+await new Promise((r) => setTimeout(r, 300)); // Windows 上刚发完请求就退出，Node 偶尔会崩溃
 process.exit(failed ? 1 : 0);

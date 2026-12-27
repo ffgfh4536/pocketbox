@@ -39,7 +39,9 @@ async function api(p, { method = 'GET', body, session, headers = {} } = {}) {
 }
 
 async function login(phone) {
+  delete codes[phone];
   await api('/api/auth/code', { method: 'POST', body: { phone } });
+  for (let i = 0; i < 50 && !codes[phone]; i++) await new Promise((r) => setTimeout(r, 20)); // 验证码从服务的输出里读，可能比响应晚到一点
   const r = await api('/api/auth/login', { method: 'POST', body: { phone, code: codes[phone], agreed: true } });
   const me = await api('/api/me', { session: r.data.token });
   return { session: r.data.token, key: me.data.mcpKey, me: me.data };
@@ -186,4 +188,5 @@ try {
 }
 
 console.log(failed ? `\n${failed} 项失败` : '\n全部通过');
+await new Promise((r) => setTimeout(r, 300)); // Windows 上刚发完请求就退出，Node 偶尔会崩溃
 process.exit(failed ? 1 : 0);

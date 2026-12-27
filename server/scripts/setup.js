@@ -20,14 +20,9 @@ const argv = process.argv.slice(2);
 const has = (f) => argv.includes(`--${f}`);
 const opt = (f) => { const i = argv.indexOf(`--${f}`); return i >= 0 ? argv[i + 1] : undefined; };
 const say = (t) => console.log(t);
-const die = (t) => { console.error(`✗ ${t}`); process.exit(1); };
+class Stop extends Error {}
+const die = (t) => { throw new Stop(t); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-const known = ['workbuddy', 'link', 'status', 'stop', 'uninstall', 'port', 'no-autostart', 'no-open'];
-const bad = argv.find((a, i) => (a.startsWith('--') ? !known.includes(a.slice(2)) : argv[i - 1] !== '--port'));
-if (bad) die(`不认识的选项 ${bad}`);
-const [major, minor] = process.versions.node.split('.').map(Number);
-if (major < 22 || (major === 22 && minor < 13)) die(`需要 Node.js 22.13 以上，现在是 ${process.versions.node}。请先升级：https://nodejs.org/zh-cn/download`);
 
 const SERVER = path.resolve(import.meta.dirname, '..');
 const REPO = path.dirname(SERVER);
@@ -84,7 +79,7 @@ const UNIT = path.join(os.homedir(), '.config/systemd/user/pocketbox.service');
 const xml = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function autostart(on) {
   if (WIN) {
-    const lnk = "$lnk = Join-Path ([Environment]::GetFolderPath('Startup')) ($env:PB_NAME + '.lnk'); ";
+    const lnk = "$lnk = Join-Path ([Environment]::GetFolderPath('Startup', 'Create')) ($env:PB_NAME + '.lnk'); ";
     ps(on
       ? `${lnk}$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk); $s.TargetPath = (Get-Command powershell.exe).Source; $s.Arguments = $env:PB_ARGS; $s.WorkingDirectory = $env:PB_DIR; $s.WindowStyle = 7; $s.Save()`
       : `${lnk}if (Test-Path $lnk) { Remove-Item $lnk }`, { PB_NAME: NAME, PB_ARGS: winArgs, PB_DIR: SERVER });
@@ -158,7 +153,7 @@ async function lanIp() {
 // ---------- 接 WorkBuddy ----------
 const HELPER_PS1 = path.join(SERVER, 'helper', 'install.ps1');
 // 开机自启里已有的电脑助手指向哪里（没有就是空）
-const helperLink = () => ps("$l = Join-Path ([Environment]::GetFolderPath('Startup')) '掌盒电脑助手.lnk'; if (Test-Path $l) { [Console]::OutputEncoding = [Text.Encoding]::UTF8; (New-Object -ComObject WScript.Shell).CreateShortcut($l).Arguments }").trim();
+const helperLink = () => ps("$l = Join-Path ([Environment]::GetFolderPath('Startup', 'DoNotVerify')) '掌盒电脑助手.lnk'; if (Test-Path $l) { [Console]::OutputEncoding = [Text.Encoding]::UTF8; (New-Object -ComObject WScript.Shell).CreateShortcut($l).Arguments }").trim();
 function setupWorkBuddy(port, key) {
   const home = path.join(os.homedir(), '.workbuddy');
   if (!fs.existsSync(home)) return say('! 没找到 WorkBuddy（~/.workbuddy 不存在），请先装好并打开一次，再运行本命令');
@@ -177,9 +172,11 @@ function setupWorkBuddy(port, key) {
   }
   fs.cpSync(path.join(SERVER, 'skill', 'pocketbox'), path.join(home, 'skills', 'pocketbox'), { recursive: true });
   say('✓ WorkBuddy 已接好。请在 WorkBuddy 的「连接器」里找到 pocketbox 点「信任」，看不到就重启 WorkBuddy');
-  if (!WIN) return;
-  // 电脑助手：在手机上提需求，自动唤起这台电脑上的 WorkBuddy
-  if (has('no-autostart')) return;
+  if (!WIN || has('no-autostart')) return;
+  try { setupHelper(port, key); } catch (e) { say(`! 电脑助手没装上，不影响其他功能：${String(e.message).split('\n')[0]}`); }
+}
+// 电脑助手：在手机上提需求，自动唤起这台电脑上的 WorkBuddy
+function setupHelper(port, key) {
   const cfg = path.join(SERVER, 'helper', 'config.json');
   const old = fs.existsSync(cfg) ? JSON.parse(fs.readFileSync(cfg, 'utf8').replace(/^\uFEFF/, '')) : null;
   const other = helperLink();
@@ -226,57 +223,70 @@ function openPage() {
 }
 
 // ---------- 主流程 ----------
-let port = Number(opt('port') || envGet('PORT') || 3700);
-if (!Number.isInteger(port) || port < 1 || port > 65535) die('端口不对');
+async function main() {
+  const known = ['workbuddy', 'link', 'status', 'stop', 'uninstall', 'port', 'no-autostart', 'no-open'];
+  const bad = argv.find((a, i) => (a.startsWith('--') ? !known.includes(a.slice(2)) : argv[i - 1] !== '--port'));
+  if (bad) die(`不认识的选项 ${bad}`);
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  if (major < 22 || (major === 22 && minor < 13)) die(`需要 Node.js 22.13 以上，现在是 ${process.versions.node}。请先升级：https://nodejs.org/zh-cn/download`);
+  let port = Number(opt('port') || envGet('PORT') || 3700);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) die('端口不对');
 
-if (has('status')) { say(running() && await healthy(port) ? `✓ 掌盒正在运行：http://localhost:${port}` : '✗ 掌盒没有运行'); process.exit(0); }
-if (has('stop') || has('uninstall')) {
-  await stopService();
-  if (has('uninstall')) {
-    autostart(false);
-    if (WIN && helperLink().includes(path.join(SERVER, 'helper'))) execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HELPER_PS1, '-Uninstall'], { stdio: 'ignore', windowsHide: true });
+  if (has('status')) { return say(running() && await healthy(port) ? `✓ 掌盒正在运行：http://localhost:${port}` : '✗ 掌盒没有运行'); }
+  if (has('stop') || has('uninstall')) {
+    await stopService();
+    if (has('uninstall')) {
+      autostart(false);
+      if (WIN && helperLink().includes(path.join(SERVER, 'helper'))) execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HELPER_PS1, '-Uninstall'], { stdio: 'ignore', windowsHide: true });
+    }
+    say(has('uninstall') ? `✓ 已停止并取消开机自启。数据还在 ${DATA}，不要了再自己删` : '✓ 已停止');
+    return;
   }
-  say(has('uninstall') ? `✓ 已停止并取消开机自启。数据还在 ${DATA}，不要了再自己删` : '✓ 已停止');
-  process.exit(0);
+
+  if (has('link')) {
+    if (!await healthy(port)) die('掌盒没有运行，请先运行一次 setup.js（不带 --link）');
+  } else {
+    await stopService();
+    await installDeps();
+    if (!await portFree(port)) {
+      if (opt('port') || envGet('PORT')) die(`端口 ${port} 被别的程序占用了，用 --port 换一个`);
+      const from = port;
+      while (port < from + 20 && !await portFree(port)) port += 1;
+      if (port === from + 20) die('找不到空闲端口，用 --port 指定一个');
+    }
+    envSet('PORT', port);
+  }
+
+  process.env.PORT = String(port);
+  await import('../lib/env.js');
+  const db = await import('../lib/db.js');
+  const auth = await import('../lib/auth.js');
+  await db.migrate();
+  const owner = await auth.findUserByPhone(auth.OWNER_PHONE) || await auth.createUser(auth.OWNER_PHONE);
+  if (!has('link')) {
+    // 装的人就是管理员
+    const admins = envGet('PB_ADMIN_PHONES').split(',').map((s) => s.trim()).filter(Boolean);
+    if (!admins.includes(auth.OWNER_PHONE)) envSet('PB_ADMIN_PHONES', [...admins, auth.OWNER_PHONE].join(','));
+    startService();
+    let ok = false;
+    for (let i = 0; i < 60 && !ok; i++) { await sleep(500); ok = await healthy(port); }
+    if (!ok) die(`服务没有启动起来，看日志：${path.join(DATA, 'server.log')}`);
+    say(`✓ 掌盒已在后台运行：http://localhost:${port}`);
+    if (!has('no-autostart')) {
+      try { autostart(true); say('✓ 已设成开机自启'); } catch { say('! 没能设成开机自启，重启电脑后要再运行一次本命令'); }
+    }
+  }
+  const { phoneBase } = await connectPage(port, owner, auth);
+  await db.close();
+  if (has('workbuddy')) setupWorkBuddy(port, owner.mcpKey);
+  openPage();
+  say(`✓ 二维码页面：${PAGE}`);
+  say(phoneBase ? `请让用户用手机扫这个页面上的二维码（手机地址 ${phoneBase}）。` : '! 没找到局域网地址，电脑连上 Wi-Fi 后加 --link 重新生成二维码');
 }
 
-if (has('link')) {
-  if (!await healthy(port)) die('掌盒没有运行，请先运行一次 setup.js（不带 --link）');
-} else {
-  await stopService();
-  await installDeps();
-  if (!await portFree(port)) {
-    if (opt('port') || envGet('PORT')) die(`端口 ${port} 被别的程序占用了，用 --port 换一个`);
-    const from = port;
-    while (port < from + 20 && !await portFree(port)) port += 1;
-    if (port === from + 20) die('找不到空闲端口，用 --port 指定一个');
-  }
-  envSet('PORT', port);
+// 不直接 process.exit：Windows 上刚发完网络请求就强制退出，Node 偶尔会崩溃，看起来像安装失败
+try { await main(); } catch (e) {
+  console.error(e instanceof Stop ? `✗ ${e.message}` : e);
+  process.exitCode = 1;
 }
-
-process.env.PORT = String(port);
-await import('../lib/env.js');
-const db = await import('../lib/db.js');
-const auth = await import('../lib/auth.js');
-await db.migrate();
-const owner = await auth.findUserByPhone(auth.OWNER_PHONE) || await auth.createUser(auth.OWNER_PHONE);
-if (!has('link')) {
-  // 装的人就是管理员
-  const admins = envGet('PB_ADMIN_PHONES').split(',').map((s) => s.trim()).filter(Boolean);
-  if (!admins.includes(auth.OWNER_PHONE)) envSet('PB_ADMIN_PHONES', [...admins, auth.OWNER_PHONE].join(','));
-  startService();
-  let ok = false;
-  for (let i = 0; i < 60 && !ok; i++) { await sleep(500); ok = await healthy(port); }
-  if (!ok) die(`服务没有启动起来，看日志：${path.join(DATA, 'server.log')}`);
-  say(`✓ 掌盒已在后台运行：http://localhost:${port}`);
-  if (!has('no-autostart')) {
-    try { autostart(true); say('✓ 已设成开机自启'); } catch { say('! 没能设成开机自启，重启电脑后要再运行一次本命令'); }
-  }
-}
-const { phoneBase } = await connectPage(port, owner, auth);
-await db.close();
-if (has('workbuddy')) setupWorkBuddy(port, owner.mcpKey);
-openPage();
-say(`✓ 二维码页面：${PAGE}`);
-say(phoneBase ? `请让用户用手机扫这个页面上的二维码（手机地址 ${phoneBase}）。` : '! 没找到局域网地址，电脑连上 Wi-Fi 后加 --link 重新生成二维码');
-process.exit(0);
+setTimeout(() => process.exit(), 1500).unref();

@@ -14,4 +14,5 @@ for (const host of ['127.0.0.1', '127.1', 'localhost', '0.0.0.0', '2130706433', 
 check('公网地址放行', ['8.8.8.8', '223.5.5.5', '2400:3200::1'].every(isPublicIp));
 local.close();
 console.log(failed ? `\n${failed} 项失败` : '\n全部通过');
+await new Promise((r) => setTimeout(r, 300)); // Windows 上刚发完请求就退出，Node 偶尔会崩溃
 process.exit(failed ? 1 : 0);

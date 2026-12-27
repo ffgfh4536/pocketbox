@@ -42,6 +42,9 @@ export function run(conn, sql, params = []) {
 
 export async function openFile(file) {
   let DatabaseSync;
+  // Node 22 会提示 SQLite 还在试验阶段，用到的都是稳定的基本功能，不让这条提示混进输出
+  const warn = process.emitWarning;
+  process.emitWarning = (w, ...rest) => { if (!String(w?.message || w).includes('SQLite')) warn.call(process, w, ...rest); };
   try { ({ DatabaseSync } = await import('node:sqlite')); } catch {
     throw new Error('内置数据库需要 Node.js 22.13 以上，请升级 Node.js，或用 PB_DB_URL 配置 MySQL');
   }
