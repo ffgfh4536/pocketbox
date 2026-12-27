@@ -11,7 +11,7 @@
    git clone --depth 1 https://github.com/ffgfh4536/pocketbox.git
    ```
 
-   没有 git 就下载 https://github.com/ffgfh4536/pocketbox/archive/refs/heads/main.zip 再解压。
+   没有 git，或者克隆超过一分钟没反应（国内连 GitHub 时好时坏），就停掉它，改下 https://github.com/ffgfh4536/pocketbox/archive/refs/heads/main.zip（约 1 MB），解压后把里面的 `pocketbox-main` 改名放到上面的位置。目标文件夹已经存在时先看里面是什么，不要直接覆盖或删除。
 3. 在仓库目录运行安装脚本：
 
    ```bash
@@ -34,7 +34,7 @@
 |---|---|
 | 二维码过期，或换一台手机 | `node server/scripts/setup.js --link` |
 | 给家里其他人开账号 | `node server/scripts/setup.js --add 名字` |
-| 更新 | `git pull` 后再运行一次安装命令 |
+| 更新 | `git pull` 后再运行一次安装命令；当初下的是压缩包，就重新下载，解压覆盖原文件夹（数据不受影响）再运行 |
 | 看有没有在运行 | `node server/scripts/setup.js --status` |
 | 停止 | `node server/scripts/setup.js --stop` |
 | 卸载（数据保留） | `node server/scripts/setup.js --uninstall` |
