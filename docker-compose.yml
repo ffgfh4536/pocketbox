@@ -1,0 +1,43 @@
+# 一条命令启动掌盒和数据库：docker compose up -d
+# 可选配置写在同目录的 pocketbox.env（从 pocketbox.env.example 复制），数据库地址和端口以本文件为准。
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    # 数据库只在容器之间能访问，不对外开放端口
+    environment:
+      MYSQL_DATABASE: pocketbox
+      MYSQL_USER: pocketbox
+      MYSQL_PASSWORD: pocketbox
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      # 走 TCP：初始化期间的临时实例只开本地套接字，这样不会提前算作就绪
+      test: ["CMD-SHELL", "mysql -h127.0.0.1 -upocketbox -ppocketbox -e 'SELECT 1' pocketbox"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+
+  pocketbox:
+    build: .
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: pocketbox.env
+        required: false
+    environment:
+      PORT: "3700"
+      PB_DB_URL: mysql://pocketbox:pocketbox@db:3306/pocketbox
+    ports:
+      - "3700:3700"
+    volumes:
+      - data:/pocketbox/server/data
+
+volumes:
+  db:
+  data:

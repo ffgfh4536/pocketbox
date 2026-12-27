@@ -1,0 +1,51 @@
+name: 测试
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      # 照着说明里的命令，从零启动
+      - run: docker compose up -d
+      - run: npm ci
+        working-directory: server
+      - run: node scripts/test-docker.js
+        working-directory: server
+      # 照着说明复制配置文件也要能启动
+      - run: |
+          cp pocketbox.env.example pocketbox.env
+          docker compose up -d
+          sleep 5
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:3700/
+      - if: failure()
+        run: docker compose ps -a; docker compose logs --tail 100
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: test
+        ports: ["3306:3306"]
+        options: --health-cmd "mysqladmin ping -h127.0.0.1 -ptest" --health-interval 3s --health-retries 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: server
+      - run: npm test
+        working-directory: server
+        env:
+          PB_TEST_DB_URL: mysql://root:test@127.0.0.1:3306/

@@ -1,0 +1,10 @@
+# 只把服务端放进镜像；密钥、数据、电脑助手的配置都不带
+*
+!server
+server/node_modules
+server/data
+server/helper/*.json
+server/helper/helper.log*
+**/*.env
+**/.env*
+**/*.pem
