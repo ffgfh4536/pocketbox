@@ -74,6 +74,17 @@ try {
   check('更新后登录和小应用都在', (await api('/api/apps/setup-test', s)).status === 200);
   check('--status 显示运行中', setup('--status').out.includes('正在运行'));
 
+  // 真的点一次开机启动项
+  if (process.env.CI && process.platform === 'win32') {
+    setup('--stop');
+    const dir = path.join(home, 'AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup');
+    execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Start-Process -FilePath $env:PB_LNK'], { env: { ...env, PB_LNK: path.join(dir, 'PocketBox.lnk') } });
+    let up = false;
+    for (let i = 0; i < 40 && !up; i++) { await new Promise((r) => setTimeout(r, 500)); up = await fetch(BASE, { headers: { connection: 'close' } }).then((r) => r.ok, () => false); }
+    check('开机启动项能把服务拉起来', up);
+    check('电脑助手连上了服务', fs.existsSync(path.join(repo, 'server/helper/helper.log')) && fs.readFileSync(path.join(repo, 'server/helper/helper.log'), 'utf8').includes('已连接'));
+  }
+
   fs.writeFileSync(wbFile, JSON.stringify({ mcpServers: { pocketbox: { command: 'node', args: ['别处'] } } }));
   setup('--workbuddy', '--no-open', ...auto);
   check('WorkBuddy 已接别的掌盒时不覆盖', wb().pocketbox.args[0] === '别处');

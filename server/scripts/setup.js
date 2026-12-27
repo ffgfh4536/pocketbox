@@ -67,9 +67,9 @@ async function healthy(port) {
 }
 const ps = (script, env = {}) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { encoding: 'utf8', env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 const RUN_JS = path.join(SERVER, 'scripts', 'run.js');
-// PowerShell 单引号字符串里的单引号要写两遍
-const psq = (t) => `'${t.replace(/'/g, "''")}'`;
-const winArgs = `-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& ${psq(process.execPath)} ${psq(RUN_JS)}"`;
+// 快捷方式在非中文的 Windows 上存不了中文，所以路径里字母数字以外的字符都写成 \u638c 这样，运行时再还原
+const psPath = (t) => `([regex]::Unescape('${t.replace(/[^A-Za-z0-9 ._:-]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}'))`;
+const winArgs = `-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& ${psPath(process.execPath)} ${psPath(RUN_JS)}"`;
 function startService() {
   if (WIN) {
     // 交给系统的 WMI 去启动，这样 Agent 关掉自己的终端时不会把服务一起带走
@@ -160,7 +160,7 @@ async function lanIp() {
 // ---------- 接 WorkBuddy ----------
 const HELPER_PS1 = path.join(SERVER, 'helper', 'install.ps1');
 // 开机自启里已有的电脑助手指向哪里（没有就是空）。中文名是早期版本用的
-const helperLink = () => ps("[Console]::OutputEncoding = [Text.Encoding]::UTF8; foreach ($n in 'PocketBox Helper.lnk', '掌盒电脑助手.lnk') { $l = Join-Path ([Environment]::GetFolderPath('Startup', 'DoNotVerify')) $n; if (Test-Path $l) { (New-Object -ComObject WScript.Shell).CreateShortcut($l).Arguments } }").trim();
+const helperLink = () => ps("[Console]::OutputEncoding = [Text.Encoding]::UTF8; foreach ($n in 'PocketBox Helper.lnk', '掌盒电脑助手.lnk') { $l = Join-Path ([Environment]::GetFolderPath('Startup', 'DoNotVerify')) $n; if (Test-Path $l) { (New-Object -ComObject WScript.Shell).CreateShortcut($l).Arguments } }").trim().replace(/\\u([0-9a-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 function setupWorkBuddy(port, key) {
   const home = path.join(os.homedir(), '.workbuddy');
   if (!fs.existsSync(home)) return say('! 没找到 WorkBuddy（~/.workbuddy 不存在），请先装好并打开一次，再运行本命令');

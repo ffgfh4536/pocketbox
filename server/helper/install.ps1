@@ -3,10 +3,13 @@
 param([switch]$Uninstall)
 $startup = [Environment]::GetFolderPath('Startup', 'Create')
 $lnk = Join-Path $startup 'PocketBox Helper.lnk'
+# 快捷方式在非中文的 Windows 上存不了中文，所以路径里的特殊字符写成 \u638c 这样，运行时再还原
+$script = Join-Path $PSScriptRoot 'start-helper.ps1'
+$escaped = -join ($script.ToCharArray() | ForEach-Object { if ("$_" -match '[A-Za-z0-9 ._:-]') { "$_" } else { '\u{0:x4}' -f [int]$_ } })
 if ($Uninstall) {
   Remove-Item $lnk -ErrorAction SilentlyContinue
   Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains((Join-Path $PSScriptRoot 'helper.js')) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains((Join-Path $PSScriptRoot 'start-helper.ps1')) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -and ($_.CommandLine.Contains($script) -or $_.CommandLine.Contains($escaped)) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
   '已卸载掌盒电脑助手'
   return
 }
@@ -14,10 +17,9 @@ if (-not (Test-Path (Join-Path $PSScriptRoot 'config.json'))) { throw '缺少 he
 $shell = New-Object -ComObject WScript.Shell
 $s = $shell.CreateShortcut($lnk)
 $s.TargetPath = (Get-Command powershell.exe).Source
-$s.Arguments = "-WindowStyle Hidden -ExecutionPolicy Bypass -File `"$(Join-Path $PSScriptRoot 'start-helper.ps1')`""
-$s.WorkingDirectory = $PSScriptRoot
+$s.Arguments = "-WindowStyle Hidden -ExecutionPolicy Bypass -Command `"& ([regex]::Unescape('$escaped'))`""
 $s.WindowStyle = 7
-$s.Description = '掌盒电脑助手：把手机上的需求交给电脑上的 Agent'
+$s.Description = 'PocketBox Helper'
 $s.Save()
 # 现在就启动一次，不用等重新登录
 Start-Process -FilePath $s.TargetPath -ArgumentList $s.Arguments -WindowStyle Hidden
