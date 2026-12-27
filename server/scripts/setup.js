@@ -24,11 +24,17 @@ class Stop extends Error {}
 const die = (t) => { throw new Stop(t); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 放在最前面：版本太旧时下面的代码跑不起来
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 22 || (major === 22 && minor < 13)) {
+  console.error(`✗ 需要 Node.js 22.13 以上，现在是 ${process.versions.node}。请先升级：https://nodejs.org/zh-cn/download`);
+  process.exit(1);
+}
+
 const SERVER = path.resolve(import.meta.dirname, '..');
 const REPO = path.dirname(SERVER);
 const ENV_FILE = path.join(REPO, 'pocketbox.env');
 const WIN = process.platform === 'win32';
-const NAME = '掌盒服务';
 process.chdir(SERVER);
 
 // ---------- 配置 ----------
@@ -59,7 +65,7 @@ const portFree = (port) => new Promise((resolve) => {
 async function healthy(port) {
   try { return (await (await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(3000) })).text()).includes('掌盒'); } catch { return false; }
 }
-const ps = (script, env = {}) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { encoding: 'utf8', env: { ...process.env, ...env }, windowsHide: true });
+const ps = (script, env = {}) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { encoding: 'utf8', env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 const RUN_JS = path.join(SERVER, 'scripts', 'run.js');
 // PowerShell 单引号字符串里的单引号要写两遍
 const psq = (t) => `'${t.replace(/'/g, "''")}'`;
@@ -79,10 +85,11 @@ const UNIT = path.join(os.homedir(), '.config/systemd/user/pocketbox.service');
 const xml = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function autostart(on) {
   if (WIN) {
-    const lnk = "$lnk = Join-Path ([Environment]::GetFolderPath('Startup', 'Create')) ($env:PB_NAME + '.lnk'); ";
+    // 快捷方式用英文名：非中文的 Windows 存不了中文名的
+    const lnk = "$lnk = Join-Path ([Environment]::GetFolderPath('Startup', 'Create')) 'PocketBox.lnk'; ";
     ps(on
-      ? `${lnk}$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk); $s.TargetPath = (Get-Command powershell.exe).Source; $s.Arguments = $env:PB_ARGS; $s.WorkingDirectory = $env:PB_DIR; $s.WindowStyle = 7; $s.Save()`
-      : `${lnk}if (Test-Path $lnk) { Remove-Item $lnk }`, { PB_NAME: NAME, PB_ARGS: winArgs, PB_DIR: SERVER });
+      ? `${lnk}$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk); $s.TargetPath = (Get-Command powershell.exe).Source; $s.Arguments = $env:PB_ARGS; $s.WindowStyle = 7; $s.Save(); if ((New-Object -ComObject WScript.Shell).CreateShortcut($lnk).Arguments -ne $env:PB_ARGS) { Remove-Item $lnk; throw 'shortcut mismatch' }`
+      : `${lnk}if (Test-Path $lnk) { Remove-Item $lnk }`, { PB_ARGS: winArgs });
   } else if (process.platform === 'darwin') {
     if (!on) return fs.rmSync(MAC_PLIST, { force: true });
     fs.mkdirSync(path.dirname(MAC_PLIST), { recursive: true });
@@ -152,8 +159,8 @@ async function lanIp() {
 
 // ---------- 接 WorkBuddy ----------
 const HELPER_PS1 = path.join(SERVER, 'helper', 'install.ps1');
-// 开机自启里已有的电脑助手指向哪里（没有就是空）
-const helperLink = () => ps("$l = Join-Path ([Environment]::GetFolderPath('Startup', 'DoNotVerify')) '掌盒电脑助手.lnk'; if (Test-Path $l) { [Console]::OutputEncoding = [Text.Encoding]::UTF8; (New-Object -ComObject WScript.Shell).CreateShortcut($l).Arguments }").trim();
+// 开机自启里已有的电脑助手指向哪里（没有就是空）。中文名是早期版本用的
+const helperLink = () => ps("[Console]::OutputEncoding = [Text.Encoding]::UTF8; foreach ($n in 'PocketBox Helper.lnk', '掌盒电脑助手.lnk') { $l = Join-Path ([Environment]::GetFolderPath('Startup', 'DoNotVerify')) $n; if (Test-Path $l) { (New-Object -ComObject WScript.Shell).CreateShortcut($l).Arguments } }").trim();
 function setupWorkBuddy(port, key) {
   const home = path.join(os.homedir(), '.workbuddy');
   if (!fs.existsSync(home)) return say('! 没找到 WorkBuddy（~/.workbuddy 不存在），请先装好并打开一次，再运行本命令');
@@ -227,8 +234,6 @@ async function main() {
   const known = ['workbuddy', 'link', 'status', 'stop', 'uninstall', 'port', 'no-autostart', 'no-open'];
   const bad = argv.find((a, i) => (a.startsWith('--') ? !known.includes(a.slice(2)) : argv[i - 1] !== '--port'));
   if (bad) die(`不认识的选项 ${bad}`);
-  const [major, minor] = process.versions.node.split('.').map(Number);
-  if (major < 22 || (major === 22 && minor < 13)) die(`需要 Node.js 22.13 以上，现在是 ${process.versions.node}。请先升级：https://nodejs.org/zh-cn/download`);
   let port = Number(opt('port') || envGet('PORT') || 3700);
   if (!Number.isInteger(port) || port < 1 || port > 65535) die('端口不对');
 

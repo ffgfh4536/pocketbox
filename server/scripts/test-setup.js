@@ -43,6 +43,7 @@ try {
   check('一条命令装好', r.code === 0, `${Math.round((Date.now() - t0) / 1000)} 秒`);
   check('输出里没有密钥和登录令牌', !/pbk_|#login/.test(r.out));
   if (process.env.CI) check('设好了开机自启', r.out.includes('已设成开机自启') || process.platform === 'linux');
+  if (process.env.CI && process.platform === 'win32') check('电脑助手也装上了', r.out.includes('电脑助手已启动') && fs.existsSync(path.join(home, 'AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/PocketBox Helper.lnk')));
   check('页面有二维码', page().includes('<svg') || !r.out.includes('手机地址'));
 
   const token = linkIn(page());
